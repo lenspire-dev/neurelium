@@ -61,12 +61,26 @@ describe('row mappers', () => {
       ownerId: asUserId('user-a'),
       weekStartsOn: 'monday',
       categoryOverrideMode: 'any',
+      dailyTargetPercent: 20,
       createdAt,
       updatedAt: createdAt
     };
     expect(rowToWorkspace(row(workspace.id, workspaceToData(workspace)))).toEqual(
       workspace
     );
+  });
+
+  test('defaults and clamps the daily target percent', () => {
+    const data = {
+      name: 'Study',
+      ownerId: 'user-a',
+      createdAt,
+      updatedAt: createdAt
+    };
+    expect(rowToWorkspace(row('ws-old', data)).dailyTargetPercent).toBe(15);
+    expect(
+      rowToWorkspace(row('ws-big', { ...data, dailyTargetPercent: 300 })).dailyTargetPercent
+    ).toBe(100);
   });
 
   test('round-trips root and child categories', () => {

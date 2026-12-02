@@ -18,6 +18,14 @@ export interface Milestone extends WorkspaceScoped, Timestamps {
 
 export type PaceStatus = 'ahead' | 'on-track' | 'behind';
 
+/** Cumulative weekly pace against the workspace's daily target. */
+export interface WeeklyPace {
+  readonly status: 'on-track' | 'behind';
+  readonly progressPercent: number;
+  readonly targetPercent: number;
+  readonly gapPercent: number;
+}
+
 export interface MilestoneProgress {
   readonly milestoneId: MilestoneId;
   readonly completedWeight: number;

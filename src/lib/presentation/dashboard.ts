@@ -5,6 +5,23 @@ import type { Category, Task, Topic } from '#lib/domain/models/hierarchy.js';
 import type { CategoryId } from '#lib/domain/models/identifiers.js';
 import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
 
+export interface WeekWeights {
+  readonly plannedWeight: number;
+  readonly doneWeight: number;
+}
+
+export function weekWeights(
+  items: readonly { readonly entry: WeeklyPoolEntry; readonly task: Task }[]
+): WeekWeights {
+  let plannedWeight = 0;
+  let doneWeight = 0;
+  for (const item of items) {
+    plannedWeight += item.task.taskWeight;
+    if (item.entry.status === 'done') doneWeight += item.task.taskWeight;
+  }
+  return { plannedWeight, doneWeight };
+}
+
 export interface DailyCompletion {
   readonly date: IsoDate;
   readonly count: number;

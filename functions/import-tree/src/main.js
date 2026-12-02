@@ -816,6 +816,7 @@ async function createWorkspace(context, body) {
     ownerId: userId,
     weekStartsOn: input.weekStartsOn === 'sunday' ? 'sunday' : 'monday',
     categoryOverrideMode: input.categoryOverrideMode === 'done_only' ? 'done_only' : 'any',
+    dailyTargetPercent: 15,
     createdAt: now,
     updatedAt: now
   };

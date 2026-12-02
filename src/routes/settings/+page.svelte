@@ -21,6 +21,7 @@
   let loadedWorkspaceId = $state<string | null>(null);
   let workspaceName = $state('');
   let categoryOverrideMode = $state<CategoryOverrideMode>('any');
+  let dailyTargetPercent = $state(15);
   let membersLoadedFor = $state<string | null>(null);
   let inviteEmail = $state('');
   let inviteRole = $state<Exclude<WorkspaceRole, 'owner'>>('member');
@@ -31,6 +32,7 @@
     loadedWorkspaceId = workspace.id;
     workspaceName = workspace.name;
     categoryOverrideMode = workspace.categoryOverrideMode ?? 'any';
+    dailyTargetPercent = workspace.dailyTargetPercent ?? 15;
   });
 
   $effect(() => {
@@ -43,7 +45,8 @@
   async function saveWorkspace() {
     await app.updateWorkspaceSettings({
       name: workspaceName,
-      categoryOverrideMode
+      categoryOverrideMode,
+      dailyTargetPercent
     });
   }
 
@@ -127,6 +130,22 @@
       <div class="sm:col-span-2 space-y-2">
         <Label for="workspace-name">Name</Label>
         <Input id="workspace-name" bind:value={workspaceName} maxlength={80} />
+      </div>
+      <div class="space-y-2">
+        <Label for="daily-target">Daily target (% of the week)</Label>
+        <Input
+          id="daily-target"
+          type="number"
+          min={1}
+          max={100}
+          step={1}
+          inputmode="numeric"
+          bind:value={dailyTargetPercent}
+          disabled={app.workspaceRole !== 'owner'}
+        />
+        <p class="text-xs text-muted-foreground">
+          Cumulative: by day N of the week, N × this share of the planned weight should be done.
+        </p>
       </div>
       <div class="sm:col-span-2">
         <p class="text-xs text-muted-foreground">Weeks start on Monday.</p>

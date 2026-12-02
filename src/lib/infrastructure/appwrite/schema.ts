@@ -128,6 +128,7 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       id('ownerId'),
       { key: 'weekStartsOn', type: 'varchar', size: 16, required: false },
       { key: 'categoryOverrideMode', type: 'varchar', size: 16, required: false },
+      { key: 'dailyTargetPercent', type: 'integer', required: false },
       timestamp('createdAt'),
       timestamp('updatedAt')
     ],

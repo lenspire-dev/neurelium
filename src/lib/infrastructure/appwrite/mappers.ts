@@ -23,6 +23,7 @@ import {
 } from '../../domain/models/identifiers';
 import type { WeeklyPoolEntry } from '../../domain/models/planning';
 import type { Workspace } from '../../domain/models/workspace';
+import { normalizeDailyTargetPercent } from '../../domain/algorithms/weekly-pace';
 import { normalizeWeightGrade } from '../../domain/models/weight';
 
 export type StoredRow = Models.Row & Record<string, unknown>;
@@ -67,6 +68,7 @@ export function rowToWorkspace(row: StoredRow): Workspace {
     ownerId: asUserId(requiredString(row, 'ownerId')),
     weekStartsOn: weekStartsOn === 'sunday' ? 'sunday' : 'monday',
     categoryOverrideMode: categoryOverrideMode === 'done_only' ? 'done_only' : 'any',
+    dailyTargetPercent: normalizeDailyTargetPercent(row.dailyTargetPercent),
     createdAt: requiredString(row, 'createdAt'),
     updatedAt: requiredString(row, 'updatedAt')
   };
@@ -78,6 +80,7 @@ export function workspaceToData(workspace: Workspace): RowData {
     ownerId: workspace.ownerId,
     weekStartsOn: workspace.weekStartsOn ?? 'monday',
     categoryOverrideMode: workspace.categoryOverrideMode ?? 'any',
+    dailyTargetPercent: normalizeDailyTargetPercent(workspace.dailyTargetPercent),
     createdAt: workspace.createdAt,
     updatedAt: workspace.updatedAt
   };

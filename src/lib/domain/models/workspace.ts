@@ -14,4 +14,6 @@ export interface Workspace extends Timestamps {
   readonly ownerId: UserId;
   readonly weekStartsOn?: WorkspaceWeekStart;
   readonly categoryOverrideMode?: CategoryOverrideMode;
+  /** Share of the weekly pool (by weight) expected per day, 1-100. */
+  readonly dailyTargetPercent?: number;
 }

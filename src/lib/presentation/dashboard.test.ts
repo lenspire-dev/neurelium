@@ -3,7 +3,7 @@ import { asCategoryId, asTaskId, asTopicId, asWeeklyPoolEntryId, asWorkspaceId }
 import type { ActivityLog } from '#lib/domain/models/execution.js';
 import type { Category, Task, Topic } from '#lib/domain/models/hierarchy.js';
 import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
-import { categoryBalance, dailyCompletion } from './dashboard';
+import { categoryBalance, dailyCompletion, weekWeights } from './dashboard';
 
 const workspaceId = asWorkspaceId('workspace');
 
@@ -54,5 +54,17 @@ describe('categoryBalance', () => {
       ['math', 3, 5],
       ['physics', 0, 4]
     ]);
+  });
+});
+
+describe('weekWeights', () => {
+  test('sums planned weight and the weight of done entries', () => {
+    const done = { ...entry('e1', 'a'), status: 'done' as const };
+    expect(
+      weekWeights([
+        { entry: done, task: task('a', 't', 4) },
+        { entry: entry('e2', 'b'), task: task('b', 't', 2) }
+      ])
+    ).toEqual({ plannedWeight: 6, doneWeight: 4 });
   });
 });

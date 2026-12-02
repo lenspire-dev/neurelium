@@ -1,4 +1,11 @@
 import {
+  DEFAULT_DAILY_TARGET_PERCENT,
+  evaluateWeeklyPace,
+  normalizeDailyTargetPercent
+} from '#lib/domain/algorithms/weekly-pace.js';
+import type { WeeklyPace } from '#lib/domain/models/analytics.js';
+import { weekWeights } from '#lib/presentation/dashboard.js';
+import {
   PUBLIC_APPWRITE_DATABASE_ID,
   PUBLIC_APPWRITE_ENDPOINT,
   PUBLIC_APPWRITE_PROJECT_ID
@@ -236,6 +243,7 @@ export class AppStore {
         ownerId: user.id,
         weekStartsOn: 'monday',
         categoryOverrideMode: 'any',
+        dailyTargetPercent: DEFAULT_DAILY_TARGET_PERCENT,
         createdAt: now,
         updatedAt: now
       };
@@ -261,6 +269,17 @@ export class AppStore {
     );
   }
 
+  get weeklyPace(): WeeklyPace | null {
+    const { plannedWeight, doneWeight } = weekWeights(this.entriesWithTask());
+    return evaluateWeeklyPace({
+      weekStart: this.weekStart,
+      today: this.today,
+      plannedWeight,
+      doneWeight,
+      dailyTargetPercent: normalizeDailyTargetPercent(this.workspace?.dailyTargetPercent)
+    });
+  }
+
   get canManageMembers(): boolean {
     return this.workspaceRole === 'owner' || this.workspaceRole === 'admin';
   }
@@ -277,6 +296,7 @@ export class AppStore {
     name?: string;
     weekStartsOn?: WorkspaceWeekStart;
     categoryOverrideMode?: Workspace['categoryOverrideMode'];
+    dailyTargetPercent?: number;
   }): Promise<void> {
     const current = this.workspace;
     if (current === null) return;
@@ -292,6 +312,9 @@ export class AppStore {
         weekStartsOn: input.weekStartsOn ?? current.weekStartsOn ?? 'monday',
         categoryOverrideMode:
           input.categoryOverrideMode ?? current.categoryOverrideMode ?? 'any',
+        dailyTargetPercent: normalizeDailyTargetPercent(
+          input.dailyTargetPercent ?? current.dailyTargetPercent
+        ),
         createdAt: current.createdAt,
         updatedAt: infra.clock.now().toISOString()
       };
