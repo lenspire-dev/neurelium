@@ -1,3 +1,5 @@
+import { roleCapabilities, type RoleCapabilities } from '#lib/domain/models/role-capabilities.js';
+import { readOnlyTasks } from '#lib/application/read-only-tasks.js';
 import {
   DEFAULT_DAILY_TARGET_PERCENT,
   evaluateWeeklyPace,
@@ -280,8 +282,20 @@ export class AppStore {
     });
   }
 
+  get capabilities(): RoleCapabilities {
+    return roleCapabilities(this.workspaceRole);
+  }
+
   get canManageMembers(): boolean {
-    return this.workspaceRole === 'owner' || this.workspaceRole === 'admin';
+    return this.capabilities.manageMembers;
+  }
+
+  get canEditPlan(): boolean {
+    return this.capabilities.editPlan;
+  }
+
+  get canRecordProgress(): boolean {
+    return this.capabilities.recordProgress;
   }
 
   get canDelete(): boolean {
@@ -385,6 +399,7 @@ export class AppStore {
         role,
         `${window.location.origin}/accept-invite`
       );
+      await this.grantLearnerAccess(role);
       this.members = await infra.team.listMembers(this.workspace!);
       await this.recordEvent({
         action: 'member_invited',
@@ -408,6 +423,7 @@ export class AppStore {
       const infra = this.requireInfrastructure();
       const member = this.members.find((item) => item.membershipId === membershipId);
       await infra.team.updateRole(this.workspace!, membershipId, role);
+      await this.grantLearnerAccess(role);
       this.members = await infra.team.listMembers(this.workspace!);
       if (member !== undefined) {
         await this.recordEvent({
@@ -419,6 +435,17 @@ export class AppStore {
         });
       }
     });
+  }
+
+  /**
+   * Rows created before the learner role existed lack learner update rights on
+   * weekly entries and logs; rewrite them once when a learner is added.
+   */
+  private async grantLearnerAccess(role: WorkspaceRole): Promise<void> {
+    const workspace = this.workspace;
+    if (role !== 'learner' || workspace === null) return;
+    if (workspace.ownerId !== this.user?.id) return;
+    await this.requireInfrastructure().workspaces.migratePermissions(workspace);
   }
 
   async removeMember(membershipId: string): Promise<void> {
@@ -1613,6 +1640,10 @@ export class AppStore {
 
   private requireInfrastructure(): Infrastructure {
     if (this.infrastructure === null) throw new Error('App is not configured. Check the Appwrite environment variables.');
+    if (this.workspaceRole === 'learner') {
+      // Learners record progress but cannot write task rows (enforced by row permissions).
+      return { ...this.infrastructure, tasks: readOnlyTasks(this.infrastructure.tasks) };
+    }
     return this.infrastructure;
   }
 

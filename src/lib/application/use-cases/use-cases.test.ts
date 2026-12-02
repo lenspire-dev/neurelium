@@ -25,8 +25,10 @@ import {
   removeRepeatedCompletion,
   removeWeekCompletion,
   repeatTaskCompletion,
+  setActivityLogNote,
   setWeeklyEntryStatus
 } from './execution';
+import { readOnlyTasks } from '../read-only-tasks';
 import {
   createCategory,
   createTask,
@@ -404,6 +406,41 @@ describe('planning use cases', () => {
 });
 
 describe('execution use cases', () => {
+  test('learner completion leaves the task row untouched', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const entry = await addTaskToWeek(harness, { workspaceId, taskId: task.id, weekStart });
+
+    const log = await completeTask(
+      { ...harness, tasks: readOnlyTasks(harness.tasks) },
+      { workspaceId, taskId: task.id, weekStart, completedDate: today }
+    );
+
+    expect(log.entryId).toBe(entry.id);
+    expect((await harness.weeklyPool.findById(workspaceId, entry.id))?.status).toBe('done');
+    expect((await harness.tasks.findById(workspaceId, task.id))?.status).toBe('todo');
+  });
+
+  test('sets, trims and clears a completion note', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    await addTaskToWeek(harness, { workspaceId, taskId: task.id, weekStart });
+    const log = await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: today,
+    });
+
+    const noted = await setActivityLogNote(harness, { log, note: '  page 40  ' });
+    expect(noted.note).toBe('page 40');
+    const cleared = await setActivityLogNote(harness, { log: noted, note: '   ' });
+    expect(cleared.note).toBeNull();
+    await expect(
+      setActivityLogNote(harness, { log, note: 'x'.repeat(501) })
+    ).rejects.toThrow('at most 500');
+  });
+
   test('logs a completion with a trimmed note and blocks duplicates', async () => {
     const harness = createHarness();
     const { task } = await seedTask(harness, 'Math', 5);

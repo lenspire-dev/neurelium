@@ -332,3 +332,23 @@ async function removeEntryCompletion(
     }
   }
 }
+
+export const MAX_NOTE_LENGTH = 500;
+
+export interface SetActivityLogNoteInput {
+  readonly log: ActivityLog;
+  readonly note: string;
+}
+
+/** Adds, replaces or clears (blank text) the note on a completion log. */
+export async function setActivityLogNote(
+  deps: Pick<ExecutionDependencies, 'activityLogs'>,
+  input: SetActivityLogNoteInput
+): Promise<ActivityLog> {
+  const note = optionalNote(input.note);
+  if (note !== null && note.length > MAX_NOTE_LENGTH) {
+    throw new ValidationError(`Notes can be at most ${MAX_NOTE_LENGTH} characters.`);
+  }
+  if (note === input.log.note) return input.log;
+  return deps.activityLogs.save({ ...input.log, note });
+}

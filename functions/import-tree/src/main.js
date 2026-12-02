@@ -16,6 +16,7 @@ import {
   resolvePlan,
   resolveSubscriptionPlan
 } from './plans.js';
+import { canCreateRow, deleteRolesFor, updateRolesFor, WRITER_ROLES } from './permissions.js';
 
 const DATABASE_ID = process.env.APPWRITE_DATABASE_ID || 'neurelium';
 const TABLES = {
@@ -38,8 +39,7 @@ const CONTENT_TABLES = new Set([
   TABLES.activityEvents,
   TABLES.milestones
 ]);
-const REQUIRED_ROLES = new Set(['owner', 'admin', 'member']);
-const INVITE_ROLES = new Set(['admin', 'member', 'viewer']);
+const INVITE_ROLES = new Set(['admin', 'member', 'learner', 'viewer']);
 const TASK_STATUSES = new Set(['todo', 'in_progress', 'done', 'skipped']);
 const CATEGORY_STATUSES = new Set(['todo', 'in_progress', 'done']);
 const ACTIVITY_ACTIONS = new Set([
@@ -244,16 +244,14 @@ function countTreeRows(node) {
   );
 }
 
-function contentPermissions(userId, workspaceId) {
+function contentPermissions(userId, workspaceId, tableId) {
   return [
     Permission.read(Role.user(userId)),
     Permission.update(Role.user(userId)),
     Permission.delete(Role.user(userId)),
     Permission.read(Role.team(workspaceId)),
-    ...['owner', 'admin', 'member'].map((role) =>
-      Permission.update(Role.team(workspaceId, role))
-    ),
-    ...['owner', 'admin'].map((role) => Permission.delete(Role.team(workspaceId, role)))
+    ...updateRolesFor(tableId).map((role) => Permission.update(Role.team(workspaceId, role))),
+    ...deleteRolesFor(tableId).map((role) => Permission.delete(Role.team(workspaceId, role)))
   ];
 }
 
@@ -345,7 +343,7 @@ async function loadWorkspace(userTables, workspaceId) {
 
 async function requireWriterRole(adminTeams, userId, workspace) {
   const role = await workspaceRole(adminTeams, userId, workspace.$id, workspace.ownerId);
-  if (role === null || !REQUIRED_ROLES.has(role)) {
+  if (role === null || !WRITER_ROLES.has(role)) {
     throw new AppError('You cannot create content in this workspace.', 403);
   }
 }
@@ -435,7 +433,7 @@ async function importTree(context, body) {
   }
   const now = new Date().toISOString();
   const rows = { categories: [], topics: [], tasks: [] };
-  const rowPermissions = contentPermissions(userId, workspaceId);
+  const rowPermissions = contentPermissions(userId, workspaceId, TABLES.categories);
 
   function createNode(node, parentId) {
     const categoryId = ID.unique();
@@ -542,7 +540,10 @@ async function createRow(context, body) {
   const input = object(body.data, 'data');
   const workspaceId = text(input.workspaceId, 'data.workspaceId');
   const workspace = await loadWorkspace(userTables, workspaceId);
-  await requireWriterRole(adminTeams, userId, workspace);
+  const role = await workspaceRole(adminTeams, userId, workspace.$id, workspace.ownerId);
+  if (role === null || !canCreateRow(role, tableId)) {
+    throw new AppError('You cannot create this content in this workspace.', 403);
+  }
 
   if (tableId === TABLES.tasks) {
     await assertTaskCapacity(tables, adminUsers, workspaceId, workspace.ownerId, 1);
@@ -556,7 +557,7 @@ async function createRow(context, body) {
     tableId,
     rowId,
     data,
-    permissions: contentPermissions(userId, workspaceId)
+    permissions: contentPermissions(userId, workspaceId, tableId)
   });
   return { row };
 }
@@ -966,7 +967,7 @@ async function workspaceRole(teams, userId, workspaceId, ownerId) {
     });
     const membership = page.memberships[0];
     if (membership === undefined || !membership.confirm) return null;
-    for (const role of ['owner', 'admin', 'member', 'viewer']) {
+    for (const role of ['owner', 'admin', 'member', 'learner', 'viewer']) {
       if (membership.roles.includes(role)) return role;
     }
     return null;

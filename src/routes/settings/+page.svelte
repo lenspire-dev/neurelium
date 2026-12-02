@@ -227,6 +227,7 @@
                 >
                   <option value="admin">Admin</option>
                   <option value="member">Member</option>
+                  <option value="learner">Learner</option>
                   <option value="viewer">Viewer</option>
                 </select>
                 {#if member.userId !== app.user?.id}
@@ -270,6 +271,7 @@
           <select id="invite-role" class={selectClass} bind:value={inviteRole}>
             <option value="admin">Admin</option>
             <option value="member">Member</option>
+            <option value="learner">Learner (complete tasks only)</option>
             <option value="viewer">Viewer</option>
           </select>
         </div>

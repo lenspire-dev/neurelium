@@ -414,12 +414,12 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
     if (workspace.ownerId !== userId) {
       throw new Error('Only the workspace owner can migrate permissions.');
     }
-    const permissions = workspacePermissions(userId, workspace.id);
     const tableIds = Object.values(APPWRITE_TABLES).filter(
       (tableId) => tableId !== APPWRITE_TABLES.workspaces
     );
 
     for (const tableId of tableIds) {
+      const permissions = workspacePermissions(userId, workspace.id, tableId);
       let offset = 0;
       while (true) {
         let rows: StoredRow[];
@@ -546,7 +546,7 @@ export function createAppwriteRepositories(
     workspaces: new AppwriteWorkspaceRepository(tables, databaseId, currentUser, writer),
     categories: new AppwriteCategoryRepository(tables, databaseId, writer),
     topics: new AppwriteTopicRepository(tables, databaseId, writer),
-    tasks: new AppwriteTaskRepository(tables, databaseId, writer),
+    tasks: new AppwriteTaskRepository(tables, databaseId, writer) as TaskRepository,
     weeklyPool: new AppwriteWeeklyPoolRepository(tables, databaseId, writer),
     activityLogs: new AppwriteActivityLogRepository(tables, databaseId, writer),
     activityEvents: new AppwriteActivityEventRepository(tables, databaseId, writer),

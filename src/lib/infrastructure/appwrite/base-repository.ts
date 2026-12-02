@@ -3,6 +3,7 @@ import type { WorkspaceId } from '../../domain/models/identifiers';
 import { isNotFoundError } from './errors';
 import type { RowData, StoredRow } from './mappers';
 import type { RowWriter } from './trusted-writer';
+import { deleteRolesFor, updateRolesFor } from './permission-rules';
 
 const PAGE_SIZE = 100;
 
@@ -129,14 +130,16 @@ export function workspaceRowPermissions(userId: string, workspaceId: string): st
   ];
 }
 
-export function workspacePermissions(userId: string, workspaceId: string): string[] {
+export function workspacePermissions(
+  userId: string,
+  workspaceId: string,
+  tableId: string
+): string[] {
   if (workspaceId === '') return ownerPermissions(userId);
   return [
     ...ownerPermissions(userId),
     Permission.read(Role.team(workspaceId)),
-    ...['owner', 'admin', 'member'].map((role) =>
-      Permission.update(Role.team(workspaceId, role))
-    ),
-    ...['owner', 'admin'].map((role) => Permission.delete(Role.team(workspaceId, role)))
+    ...updateRolesFor(tableId).map((role) => Permission.update(Role.team(workspaceId, role))),
+    ...deleteRolesFor(tableId).map((role) => Permission.delete(Role.team(workspaceId, role)))
   ];
 }
