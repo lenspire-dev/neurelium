@@ -22,6 +22,7 @@ Takım kullanımı da fikrin bir parçası. Örnek: Emir bir workspace açar ve 
 - Gün ataması koddan tamamen kaldırılıyor.
 - Yeni rol: **learner**. Tikleyebilir ve not bırakabilir, planı değiştiremez. Sunucu tarafında da uygulanır.
 - Tamamlarken isteğe bağlı not girilebilir. Bu herkes için geçerli.
+- Haftalık hedefe göre birikimli bir "iyi gidiyor / geride" durumu.
 
 ## Hedef dışı
 
@@ -94,6 +95,20 @@ Bu haftanın durumu: tek satır ilerleme çubuğu
 ### Viewer
 Değişmiyor: tamamen salt okunur.
 
+### Günlük hedef (birikimli)
+Emir'in kuralı: gün içinde haftalık task'ların belli bir yüzdesi tamamlanmışsa "iyi gidiyor" sayılır. Kontrol birikimli yapılır.
+
+- **Ayar:** workspace başına `dailyTargetPercent` (tam sayı, 1–100, varsayılan 15). Owner/admin Settings'ten değiştirir, member/learner/viewer sadece görür. Şemaya yeni kolon olarak eklenir. Değeri olmayan mevcut workspace'ler 15 kabul edilir.
+- **Ölçüm:** ağırlıklı ilerleme. Bu haftanın havuzunda tamamlanan task ağırlığı / havuzdaki toplam ağırlık. Bu tanım şu an dashboard'daki "weighted progress" ile aynıdır, aynı hesap yeniden kullanılır.
+- **Hedef:** haftanın N. günü (hafta başlangıcı `weekStartsOn`'a göre, bugün dahil, 1–7) için hedef = `min(100, N × dailyTargetPercent)`.
+- **Durum:**
+  - ilerleme ≥ hedef ise **İyi gidiyor**,
+  - değilse **Geride**, hedefe kalan yüzde ile birlikte gösterilir.
+  - Havuz boşsa durum gösterilmez.
+- **Örnek (%15):** Pazartesi %30 yapıldıysa Salı hedefi %30'dur, Salı hiçbir şey yapılmasa da durum İyi gidiyor kalır.
+- **Gösterim:** Bugün ekranındaki ilerleme satırında, örneğin `Hafta %22 · hedef %30 · Geride (%8)`. Aynı bilgi Hafta ekranının başlığında da yer alır. Sadece içinde bulunulan hafta için hesaplanır. Geçmiş ve gelecek haftalarda gösterilmez.
+- **Kod:** saf bir domain fonksiyonu (`domain/algorithms/` altında) ve unit testleri. Öneri algoritması bu durumu kullanmaz.
+
 ## Builder'a bırakılanlar
 
 - Learner yetkisinin mekanizması: tablo bazlı izin ayrımı (pool/log satırlarına learner update/create, içerik satırlarına vermemek) veya tamamlama için function'a yeni bir action eklemek. Seçim, mevcut `trusted-writer` ve `requireWriterRole` yapısına en az müdahale edecek şekilde yapılmalı.
@@ -106,4 +121,4 @@ Değişmiyor: tamamen salt okunur.
 - Stack değişmiyor: SvelteKit 3, Svelte 5, Tailwind 4, Appwrite, Bun, static adapter.
 - Domain algoritmaları (öneri, milestone ilerlemesi, kategori durumu) değişmiyor.
 - `bun test` ve `bun run check` geçmeli.
-- Yeni özellik eklenmiyor: bu dokümandakiler dışında hiçbir şey eklenmez.
+- Bu dokümandakiler dışında yeni özellik eklenmez.
