@@ -1,15 +1,13 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { CalendarDays, History, LayoutDashboard, ListTree, Target } from '@lucide/svelte';
+  import { CalendarDays, ListTree, Sun } from '@lucide/svelte';
 
   let { onNavigate }: { onNavigate?: () => void } = $props();
 
   const links = [
-    { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/hierarchy', label: 'Hierarchy', icon: ListTree },
+    { href: '/', label: 'Today', icon: Sun },
     { href: '/week', label: 'Week', icon: CalendarDays },
-    { href: '/milestones', label: 'Milestones', icon: Target },
-    { href: '/logs', label: 'Activity', icon: History }
+    { href: '/plan', label: 'Plan', icon: ListTree }
   ];
 
   function isActive(href: string): boolean {

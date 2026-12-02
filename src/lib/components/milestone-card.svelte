@@ -118,7 +118,7 @@
                 <Check class="size-4" />
               </span>
             {:else}
-              <Button
+              <Button data-edit
                 variant="ghost"
                 size="icon"
                 class="size-10 shrink-0"

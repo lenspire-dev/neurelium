@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import NavLinks from './nav-links.svelte';
+  import BottomTabs from './bottom-tabs.svelte';
   import ThemeToggle from './theme-toggle.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -92,7 +93,7 @@
       variant="ghost"
       size="icon"
       class="size-11"
-      aria-label="Open navigation"
+      aria-label="Open menu"
       aria-expanded={menuOpen}
       aria-controls="app-sidebar"
       onclick={() => (menuOpen = true)}
@@ -248,7 +249,7 @@
     </div>
   </aside>
 
-  <main class="min-w-0 flex-1 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-10">
+  <main class="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-10">
     <div class="mx-auto w-full max-w-6xl px-3 py-4 sm:px-6 md:py-8">
       {#if app.workspaceRole === 'viewer'}
         <div
@@ -290,4 +291,5 @@
       {/if}
     </div>
   </main>
+  <BottomTabs />
 </div>

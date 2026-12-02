@@ -38,6 +38,10 @@ APPWRITE_API_KEY=... bun run db:setup
 
 The setup script is idempotent and adds missing columns to existing tables. It never drops columns: `weekly_pool_entries.plannedDate` and `workspaces.defaultView` are no longer used and can be deleted by hand in the Appwrite console.
 
+## Roles
+
+`owner`, `admin`, `member`, `learner` and `viewer`. A learner can complete tasks, change weekly entry status, add repeats and notes, but cannot change the plan. This is enforced by row permissions and by the `import-tree` function, so redeploy the function after updating. When the owner invites a learner (or changes someone to learner), existing rows are rewritten once with the new permissions.
+
 ## Scripts
 
 ```bash

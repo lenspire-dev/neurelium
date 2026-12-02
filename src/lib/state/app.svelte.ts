@@ -78,6 +78,7 @@ import {
   removeWeeklyPoolEntry,
   repeatTaskCompletion,
   setTaskStatus as setTaskStatusUseCase,
+  setActivityLogNote,
   setWeeklyEntryStatus,
   updateCategory,
   updateMilestone,
@@ -711,6 +712,32 @@ export class AppStore {
           this.scheduleRefresh();
         }
       )
+    );
+  }
+
+  /** Latest completion log of a weekly entry, if any. */
+  latestEntryLog(entryId: string): ActivityLog | undefined {
+    return this.activityLogs
+      .filter((log) => log.entryId === entryId)
+      .reduce<ActivityLog | undefined>(
+        (latest, log) => (latest === undefined || log.createdAt > latest.createdAt ? log : latest),
+        undefined
+      );
+  }
+
+  /** Sets the note of the entry's latest completion; runs after a pending completion. */
+  async setEntryNote(entryId: string, note: string): Promise<void> {
+    await this.queueWrite(`entry:${entryId}`, () =>
+      this.withBusy(async () => {
+        const log = this.latestEntryLog(entryId);
+        if (log === undefined) return;
+        const saved = await setActivityLogNote(
+          { activityLogs: this.requireInfrastructure().activityLogs },
+          { log, note }
+        );
+        this.activityLogs = this.activityLogs.map((item) => (item.id === saved.id ? saved : item));
+        this.recomputeDerived();
+      })
     );
   }
 

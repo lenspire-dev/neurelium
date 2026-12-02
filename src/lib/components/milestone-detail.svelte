@@ -288,7 +288,7 @@
                 <Check class="size-4" />
               </span>
             {:else}
-              <Button
+              <Button data-edit
                 variant="ghost"
                 size="icon"
                 class="size-10 shrink-0"
@@ -308,7 +308,7 @@
 
   <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
     {#if canDelete}
-      <Button
+      <Button data-edit
         variant="ghost"
         class="text-destructive hover:bg-destructive/10 hover:text-destructive"
         onclick={onDelete}
@@ -320,7 +320,7 @@
     {/if}
     <div class="flex gap-2">
       <Button variant="ghost" onclick={onClose}>Close</Button>
-      <Button onclick={onEdit}>
+      <Button data-edit onclick={onEdit}>
         <Pencil class="size-4" /> Edit
       </Button>
     </div>
