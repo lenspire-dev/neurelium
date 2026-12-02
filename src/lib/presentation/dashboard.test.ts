@@ -22,7 +22,7 @@ function task(id: string, topicId: string, taskWeight: number): Task {
   return { id: asTaskId(id), workspaceId, topicId: asTopicId(topicId), title: id, icon: null, taskWeight, status: 'todo', statusChangedAt: null, doneDate: null, createdAt: '', updatedAt: '' };
 }
 function entry(id: string, taskId: string): WeeklyPoolEntry {
-  return { id: asWeeklyPoolEntryId(id), workspaceId, taskId: asTaskId(taskId), weekStart: '2026-10-26', plannedDate: null, status: 'todo', completedDate: null, createdAt: '' };
+  return { id: asWeeklyPoolEntryId(id), workspaceId, taskId: asTaskId(taskId), weekStart: '2026-10-26', status: 'todo', completedDate: null, createdAt: '' };
 }
 function log(id: string, completedDate: string): ActivityLog {
   return { id: id as ActivityLog['id'], workspaceId, taskId: asTaskId('task'), entryId: null, completedDate, note: null, taskName: null, topicName: null, categoryName: null, createdAt: '' };

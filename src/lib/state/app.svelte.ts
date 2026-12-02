@@ -35,7 +35,7 @@ import type {
 } from '#lib/domain/models/hierarchy.js';
 import type { PlanInfo } from '#lib/domain/models/plan.js';
 import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
-import type { Workspace, WorkspaceDefaultView, WorkspaceWeekStart } from '#lib/domain/models/workspace.js';
+import type { Workspace, WorkspaceWeekStart } from '#lib/domain/models/workspace.js';
 import type {
   WorkspaceMember,
   WorkspaceRole
@@ -68,7 +68,6 @@ import {
   removeRepeatedCompletion,
   removeWeeklyPoolEntry,
   repeatTaskCompletion,
-  scheduleWeeklyPoolEntry,
   setTaskStatus as setTaskStatusUseCase,
   setWeeklyEntryStatus,
   updateCategory,
@@ -235,7 +234,6 @@ export class AppStore {
         id: asWorkspaceId(infra.ids.next()),
         name: name.trim() || 'My workspace',
         ownerId: user.id,
-        defaultView: 'day',
         weekStartsOn: 'monday',
         categoryOverrideMode: 'any',
         createdAt: now,
@@ -277,7 +275,6 @@ export class AppStore {
 
   async updateWorkspaceSettings(input: {
     name?: string;
-    defaultView?: WorkspaceDefaultView;
     weekStartsOn?: WorkspaceWeekStart;
     categoryOverrideMode?: Workspace['categoryOverrideMode'];
   }): Promise<void> {
@@ -292,7 +289,6 @@ export class AppStore {
         id: current.id,
         name: input.name?.trim() || current.name,
         ownerId: current.ownerId,
-        defaultView: input.defaultView ?? current.defaultView ?? 'day',
         weekStartsOn: input.weekStartsOn ?? current.weekStartsOn ?? 'monday',
         categoryOverrideMode:
           input.categoryOverrideMode ?? current.categoryOverrideMode ?? 'any',
@@ -499,7 +495,7 @@ export class AppStore {
     await this.withBusy(() => this.loadWeek(++this.loadToken));
   }
 
-  async addTaskToCurrentWeek(taskId: string, plannedDate: IsoDate | null = null): Promise<void> {
+  async addTaskToCurrentWeek(taskId: string): Promise<void> {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) return;
     const id = asTaskId(taskId);
@@ -510,7 +506,6 @@ export class AppStore {
       workspaceId,
       taskId: id,
       weekStart,
-      plannedDate,
       status: 'todo',
       completedDate: null,
       createdAt: new Date().toISOString()
@@ -530,7 +525,7 @@ export class AppStore {
               clock: infra.clock,
               ids: infra.ids
             },
-            { workspaceId, taskId: id, weekStart, plannedDate }
+            { workspaceId, taskId: id, weekStart }
           );
           this.weekEntries = this.weekEntries.map((entry) =>
             entry.id === tempId ? saved : entry
@@ -538,60 +533,11 @@ export class AppStore {
           this.recomputeDerived();
           const task = this.tasks.find((item) => item.id === id);
           if (task !== undefined) {
-            await this.recordTaskEvent(
-              task,
-              plannedDate === null ? 'unscheduled' : 'scheduled',
-              plannedDate ?? weekStart
-            );
+            await this.recordTaskEvent(task, 'scheduled', weekStart);
           }
         },
         () => {
           this.weekEntries = this.weekEntries.filter((entry) => entry.id !== tempId);
-          this.recomputeDerived();
-          this.scheduleRefresh();
-        }
-      )
-    );
-  }
-
-  async scheduleEntry(entryId: string, plannedDate: IsoDate | null): Promise<void> {
-    const id = asWeeklyPoolEntryId(entryId);
-    const entry = this.weekEntries.find((item) => item.id === id);
-    if (entry === undefined) return;
-    const previous = entry;
-    const optimistic: WeeklyPoolEntry = { ...entry, plannedDate };
-    this.replaceEntry(optimistic);
-    this.recomputeDerived();
-
-    await this.queueWrite(`entry:${entryId}`, () =>
-      this.withBusy(
-        async () => {
-          const infra = this.requireInfrastructure();
-          const workspaceId = this.workspace?.id;
-          if (workspaceId === undefined) return;
-          const saved = await scheduleWeeklyPoolEntry(
-            {
-              weeklyPool: infra.weeklyPool,
-              tasks: infra.tasks,
-              activityLogs: infra.activityLogs,
-              clock: infra.clock,
-              ids: infra.ids
-            },
-            { workspaceId, entryId: id, plannedDate }
-          );
-          this.replaceEntry(saved);
-          this.recomputeDerived();
-          const task = this.tasks.find((item) => item.id === entry.taskId);
-          if (task !== undefined) {
-            await this.recordTaskEvent(
-              task,
-              plannedDate === null ? 'unscheduled' : 'scheduled',
-              plannedDate ?? this.weekStart
-            );
-          }
-        },
-        () => {
-          this.replaceEntry(previous);
           this.recomputeDerived();
           this.scheduleRefresh();
         }
@@ -957,8 +903,7 @@ export class AppStore {
             {
               workspaceId,
               taskId: task.id,
-              weekStart: this.weekStart,
-              plannedDate: null
+              weekStart: this.weekStart
             }
           )
         );

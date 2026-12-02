@@ -1,5 +1,5 @@
-import { addDays, daysBetween, endOfWeek, isWithinDateRange } from '../../domain/algorithms/week';
-import type { IsoDate, WeekStart } from '../../domain/models/common';
+import { endOfWeek } from '../../domain/algorithms/week';
+import type { WeekStart } from '../../domain/models/common';
 import type { TaskId, WeeklyPoolEntryId, WorkspaceId } from '../../domain/models/identifiers';
 import { asWeeklyPoolEntryId } from '../../domain/models/identifiers';
 import type { WeeklyPoolEntry } from '../../domain/models/planning';
@@ -10,7 +10,7 @@ import type { IdGeneratorPort } from '../../domain/ports/id-generator-port';
 import type { TaskRepository } from '../../domain/ports/task-repository';
 import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-repository';
 import { NotFoundError, ValidationError } from '../errors';
-import { requireIsoDate, requireWeekStart } from '../validation';
+import { requireWeekStart } from '../validation';
 import { setTaskStatus } from './hierarchy';
 
 export interface PlanningDependencies {
@@ -25,7 +25,6 @@ export interface AddTaskToWeekInput {
   readonly workspaceId: WorkspaceId;
   readonly taskId: TaskId;
   readonly weekStart: WeekStart;
-  readonly plannedDate?: IsoDate | null;
 }
 
 export async function addTaskToWeek(
@@ -33,8 +32,6 @@ export async function addTaskToWeek(
   input: AddTaskToWeekInput
 ): Promise<WeeklyPoolEntry> {
   const weekStart = requireWeekStart(input.weekStart, 'Week start');
-  const plannedDate = input.plannedDate ?? null;
-  if (plannedDate !== null) requireDateInWeek(plannedDate, weekStart);
 
   const task = await deps.tasks.findById(input.workspaceId, input.taskId);
   if (task === null) throw new NotFoundError('Task not found.');
@@ -44,7 +41,6 @@ export async function addTaskToWeek(
     workspaceId: input.workspaceId,
     taskId: input.taskId,
     weekStart,
-    plannedDate,
     status: 'todo',
     completedDate: null,
     createdAt: deps.clock.now().toISOString(),
@@ -67,31 +63,7 @@ export async function moveWeeklyPoolEntry(
   if (entry === null) throw new NotFoundError('Weekly pool entry not found.');
   if (entry.weekStart === weekStart) return entry;
 
-  return deps.weeklyPool.save({
-    ...entry,
-    weekStart,
-    plannedDate:
-      entry.plannedDate === null
-        ? null
-        : addDays(entry.plannedDate, daysBetween(entry.weekStart, weekStart))
-  });
-}
-
-export interface ScheduleWeeklyPoolEntryInput {
-  readonly workspaceId: WorkspaceId;
-  readonly entryId: WeeklyPoolEntryId;
-  readonly plannedDate: IsoDate | null;
-}
-
-export async function scheduleWeeklyPoolEntry(
-  deps: PlanningDependencies,
-  input: ScheduleWeeklyPoolEntryInput
-): Promise<WeeklyPoolEntry> {
-  const entry = await deps.weeklyPool.findById(input.workspaceId, input.entryId);
-  if (entry === null) throw new NotFoundError('Weekly pool entry not found.');
-  if (input.plannedDate !== null) requireDateInWeek(input.plannedDate, entry.weekStart);
-  if (entry.plannedDate === input.plannedDate) return entry;
-  return deps.weeklyPool.save({ ...entry, plannedDate: input.plannedDate });
+  return deps.weeklyPool.save({ ...entry, weekStart });
 }
 
 export interface RemoveWeeklyPoolEntryInput {
@@ -185,24 +157,9 @@ export async function rolloverWeek(
   });
   const moved: WeeklyPoolEntry[] = [];
   // shortcut: moves are sequential; Phase 3 should wrap this in a backend transaction.
-  const dayOffset = daysBetween(fromWeekStart, toWeekStart);
   for (const entry of preview.incomplete) {
-    moved.push(
-      await deps.weeklyPool.save({
-        ...entry,
-        weekStart: toWeekStart,
-        plannedDate: entry.plannedDate === null ? null : addDays(entry.plannedDate, dayOffset)
-      })
-    );
+    moved.push(await deps.weeklyPool.save({ ...entry, weekStart: toWeekStart }));
   }
 
   return moved;
-}
-
-function requireDateInWeek(value: IsoDate, weekStart: WeekStart): IsoDate {
-  const date = requireIsoDate(value, 'Planned date');
-  if (!isWithinDateRange(date, weekStart, endOfWeek(weekStart))) {
-    throw new ValidationError('Planned date must fall within the selected week.');
-  }
-  return date;
 }

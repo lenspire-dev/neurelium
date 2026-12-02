@@ -59,7 +59,6 @@ describe('row mappers', () => {
       id: workspaceId,
       name: 'Study',
       ownerId: asUserId('user-a'),
-      defaultView: 'day',
       weekStartsOn: 'monday',
       categoryOverrideMode: 'any',
       createdAt,
@@ -116,7 +115,6 @@ describe('row mappers', () => {
       workspaceId,
       taskId: task.id,
       weekStart: '2026-10-26',
-      plannedDate: '2026-10-28',
       status: 'todo',
       completedDate: null,
       createdAt

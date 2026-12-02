@@ -59,14 +59,12 @@ function requiredNumber(row: StoredRow, key: string): number {
 }
 
 export function rowToWorkspace(row: StoredRow): Workspace {
-  const defaultView = nullableString(row, 'defaultView');
   const weekStartsOn = nullableString(row, 'weekStartsOn');
   const categoryOverrideMode = nullableString(row, 'categoryOverrideMode');
   return {
     id: asWorkspaceId(row.$id),
     name: requiredString(row, 'name'),
     ownerId: asUserId(requiredString(row, 'ownerId')),
-    defaultView: defaultView === 'week' ? 'week' : 'day',
     weekStartsOn: weekStartsOn === 'sunday' ? 'sunday' : 'monday',
     categoryOverrideMode: categoryOverrideMode === 'done_only' ? 'done_only' : 'any',
     createdAt: requiredString(row, 'createdAt'),
@@ -78,7 +76,6 @@ export function workspaceToData(workspace: Workspace): RowData {
   return {
     name: workspace.name,
     ownerId: workspace.ownerId,
-    defaultView: workspace.defaultView ?? 'day',
     weekStartsOn: workspace.weekStartsOn ?? 'monday',
     categoryOverrideMode: workspace.categoryOverrideMode ?? 'any',
     createdAt: workspace.createdAt,
@@ -177,7 +174,6 @@ export function rowToWeeklyPoolEntry(row: StoredRow): WeeklyPoolEntry {
     workspaceId: asWorkspaceId(requiredString(row, 'workspaceId')),
     taskId: asTaskId(requiredString(row, 'taskId')),
     weekStart: requiredString(row, 'weekStart'),
-    plannedDate: nullableString(row, 'plannedDate'),
     status: isTaskStatus(status) ? status : DEFAULT_TASK_STATUS,
     completedDate: nullableString(row, 'completedDate'),
     createdAt: requiredString(row, 'createdAt')
@@ -189,7 +185,6 @@ export function weeklyPoolEntryToData(entry: WeeklyPoolEntry): RowData {
     workspaceId: entry.workspaceId,
     taskId: entry.taskId,
     weekStart: entry.weekStart,
-    plannedDate: entry.plannedDate,
     status: entry.status,
     completedDate: entry.completedDate,
     createdAt: entry.createdAt

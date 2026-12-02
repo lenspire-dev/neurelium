@@ -126,7 +126,6 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
     columns: [
       name('name'),
       id('ownerId'),
-      { key: 'defaultView', type: 'varchar', size: 16, required: false },
       { key: 'weekStartsOn', type: 'varchar', size: 16, required: false },
       { key: 'categoryOverrideMode', type: 'varchar', size: 16, required: false },
       timestamp('createdAt'),
@@ -197,7 +196,6 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       id('workspaceId'),
       id('taskId'),
       date('weekStart'),
-      optionalDate('plannedDate'),
       { key: 'status', type: 'varchar', size: 16, required: false },
       optionalDate('completedDate'),
       timestamp('createdAt')

@@ -36,7 +36,7 @@ To create or update the database and tables, add a server API key to `.env` and 
 APPWRITE_API_KEY=... bun run db:setup
 ```
 
-The setup script is idempotent and adds missing columns to existing tables.
+The setup script is idempotent and adds missing columns to existing tables. It never drops columns: `weekly_pool_entries.plannedDate` and `workspaces.defaultView` are no longer used and can be deleted by hand in the Appwrite console.
 
 ## Scripts
 

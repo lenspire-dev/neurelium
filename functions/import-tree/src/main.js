@@ -654,7 +654,6 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
           'workspaceId',
           'taskId',
           'weekStart',
-          'plannedDate',
           'status',
           'completedDate',
           'createdAt'
@@ -667,7 +666,6 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         ...base,
         taskId,
         weekStart: isoDate(input.weekStart, 'data.weekStart'),
-        plannedDate: isoDate(input.plannedDate, 'data.plannedDate', true),
         status: status(input.status, 'data.status'),
         completedDate: isoDate(input.completedDate, 'data.completedDate', true),
         createdAt: createdAt()
@@ -816,7 +814,6 @@ async function createWorkspace(context, body) {
   const data = {
     name,
     ownerId: userId,
-    defaultView: input.defaultView === 'week' ? 'week' : 'day',
     weekStartsOn: input.weekStartsOn === 'sunday' ? 'sunday' : 'monday',
     categoryOverrideMode: input.categoryOverrideMode === 'done_only' ? 'done_only' : 'any',
     createdAt: now,

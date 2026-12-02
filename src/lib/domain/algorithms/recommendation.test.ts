@@ -71,7 +71,6 @@ function entry(id: string, taskId: string, entryWeek = weekStart): WeeklyPoolEnt
     workspaceId,
     taskId: asTaskId(taskId),
     weekStart: entryWeek,
-    plannedDate: null,
     status: 'todo',
     completedDate: null,
     createdAt,

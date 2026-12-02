@@ -15,13 +15,11 @@
     UserPlus,
     Users
   } from '@lucide/svelte';
-  import type { WorkspaceDefaultView } from '#lib/domain/models/workspace.js';
   import type { CategoryOverrideMode } from '#lib/domain/models/category-status.js';
   import type { WorkspaceRole } from '#lib/domain/models/workspace-member.js';
 
   let loadedWorkspaceId = $state<string | null>(null);
   let workspaceName = $state('');
-  let defaultView = $state<WorkspaceDefaultView>('day');
   let categoryOverrideMode = $state<CategoryOverrideMode>('any');
   let membersLoadedFor = $state<string | null>(null);
   let inviteEmail = $state('');
@@ -32,7 +30,6 @@
     if (workspace === null || workspace.id === loadedWorkspaceId) return;
     loadedWorkspaceId = workspace.id;
     workspaceName = workspace.name;
-    defaultView = workspace.defaultView ?? 'day';
     categoryOverrideMode = workspace.categoryOverrideMode ?? 'any';
   });
 
@@ -46,7 +43,6 @@
   async function saveWorkspace() {
     await app.updateWorkspaceSettings({
       name: workspaceName,
-      defaultView,
       categoryOverrideMode
     });
   }
@@ -131,13 +127,6 @@
       <div class="sm:col-span-2 space-y-2">
         <Label for="workspace-name">Name</Label>
         <Input id="workspace-name" bind:value={workspaceName} maxlength={80} />
-      </div>
-      <div class="space-y-2">
-        <Label for="default-view">Default view</Label>
-        <select id="default-view" class={selectClass} bind:value={defaultView}>
-          <option value="day">Today</option>
-          <option value="week">Week</option>
-        </select>
       </div>
       <div class="sm:col-span-2">
         <p class="text-xs text-muted-foreground">Weeks start on Monday.</p>
