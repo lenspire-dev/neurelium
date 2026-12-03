@@ -138,7 +138,12 @@
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <div class="sm:col-span-2 space-y-2">
         <Label for="workspace-name">{t('field.name')}</Label>
-        <Input id="workspace-name" bind:value={workspaceName} maxlength={80} />
+        <Input
+          id="workspace-name"
+          bind:value={workspaceName}
+          maxlength={80}
+          disabled={app.workspaceRole !== 'owner'}
+        />
       </div>
       <div class="space-y-2">
         <Label for="daily-target">{t('settings.dailyTarget')}</Label>
@@ -165,6 +170,7 @@
           id="override-mode"
           class={selectClass}
           bind:value={categoryOverrideMode}
+          disabled={app.workspaceRole !== 'owner'}
         >
           <option value="any">{t('settings.overrideAny')}</option>
           <option value="done_only">{t('settings.overrideDone')}</option>

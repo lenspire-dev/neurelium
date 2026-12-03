@@ -661,6 +661,7 @@
       {context}
       inCurrentWeek={currentWeekTaskIds}
       busy={app.busy}
+      canEdit={app.canEditPlan}
       canDelete={app.canDelete}
       onClose={() => (selectedId = null)}
       onEdit={editSelected}

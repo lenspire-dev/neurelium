@@ -232,9 +232,7 @@
           </div>
         </div>
       {:else}
-        <div inert={app.workspaceRole === 'viewer'}>
-          {@render children()}
-        </div>
+        {@render children()}
       {/if}
     </div>
   </main>

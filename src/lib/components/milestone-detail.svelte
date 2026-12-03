@@ -27,6 +27,7 @@
     context,
     inCurrentWeek,
     busy = false,
+    canEdit = true,
     canDelete = true,
     onClose,
     onEdit,
@@ -39,6 +40,7 @@
     context: MilestoneContext;
     inCurrentWeek: ReadonlySet<string>;
     busy?: boolean;
+    canEdit?: boolean;
     canDelete?: boolean;
     onClose: () => void;
     onEdit: () => void;
@@ -282,8 +284,8 @@
               >
                 <Check class="size-4" />
               </span>
-            {:else}
-              <Button data-edit
+            {:else if canEdit}
+              <Button
                 variant="ghost"
                 size="icon"
                 class="size-10 shrink-0"
@@ -303,7 +305,7 @@
 
   <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
     {#if canDelete}
-      <Button data-edit
+      <Button
         variant="ghost"
         class="text-destructive hover:bg-destructive/10 hover:text-destructive"
         onclick={onDelete}
@@ -315,9 +317,11 @@
     {/if}
     <div class="flex gap-2">
       <Button variant="ghost" onclick={onClose}>{t('common.close')}</Button>
-      <Button data-edit onclick={onEdit}>
-        <Pencil class="size-4" /> {t('common.edit')}
-      </Button>
+      {#if canEdit}
+        <Button onclick={onEdit}>
+          <Pencil class="size-4" /> {t('common.edit')}
+        </Button>
+      {/if}
     </div>
   </div>
 </Modal>
