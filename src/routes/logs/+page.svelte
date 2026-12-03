@@ -11,6 +11,7 @@
     activityEntityKey
   } from '#lib/presentation/activity-event.js';
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
+  import { activityDetailText } from '#lib/presentation/activity-detail.js';
   import { History, ListChecks } from '@lucide/svelte';
 
   let activityMode = $state<'completions' | 'changes'>('completions');
@@ -36,6 +37,12 @@
       log.categoryName ??
       ''
     );
+  }
+
+  function eventName(event: { entityType: string; entityName: string }): string {
+    return event.entityType === 'completion' && event.entityName === 'Deleted task'
+      ? t('logs.deletedTask')
+      : event.entityName;
   }
 
   let topicChoices = $derived(
@@ -243,18 +250,13 @@
             <span class="mt-1.5 size-2 shrink-0 rounded-full bg-border" aria-hidden="true"></span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">
-                <span class="font-medium {activityActionTone(event.action)}">
-                  {t(activityActionKey(event.action))}
-                </span>
-                <span class="text-muted-foreground">
-                  {t(activityEntityKey(event.entityType))}
-                </span>
-                <span class="font-medium"> {event.entityName}</span>
+                <span class="font-medium">{eventName(event)}</span>
+                <span class="text-muted-foreground"> · {t(activityEntityKey(event.entityType))}</span>
               </p>
               <p class="truncate text-xs text-muted-foreground">
-                {event.actorName}{event.contextName ? ` · ${event.contextName}` : ''}{event.detail
-                  ? ` · ${event.detail}`
-                  : ''}
+                <span class="font-medium {activityActionTone(event.action)}">{t(activityActionKey(event.action))}</span>
+                {#if event.detail}: {activityDetailText(event.detail, t, formatDate)}{/if}
+                · {event.actorName}{event.contextName ? ` · ${event.contextName}` : ''}
               </p>
             </div>
             <time class="shrink-0 text-[11px] text-muted-foreground" datetime={event.createdAt}>

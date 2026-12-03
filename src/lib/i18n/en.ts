@@ -571,7 +571,15 @@ export const en = {
 
   'ms.add': 'Add milestone',
   'ms.noActive': 'No active milestones.',
-  'ms.noneReached': 'No milestone reached yet.'
+  'ms.noneReached': 'No milestone reached yet.',
+
+  'logs.detailAutoStatus': 'automatic status',
+  'logs.detailStatusSet': 'set to {status}',
+  'logs.detailAddedToWeek': '{n} added to the week',
+  'error.notFoundTitle': 'Page not found',
+  'error.notFoundBody': 'This address does not exist. It may have moved.',
+  'error.pageTitle': 'Something went wrong',
+  'error.goHome': 'Go to Plan'
 } as const;
 
 export type MessageKey = keyof typeof en;

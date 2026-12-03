@@ -16,7 +16,11 @@
   ];
 
   function isActive(href: string): boolean {
-    return href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+    const path = page.url.pathname;
+    if (href === '/') return path === '/';
+    // Activity is opened from the dashboard, so it belongs to that tab.
+    if (href === '/dashboard' && path.startsWith('/logs')) return true;
+    return path.startsWith(href);
   }
 </script>
 
@@ -37,10 +41,10 @@
   class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
   aria-label={t('nav.main')}
 >
-  <div class="mx-auto grid max-w-md grid-cols-5 items-end">
+  <div class="mx-auto grid max-w-md items-end {app.canEditPlan ? 'grid-cols-5' : 'grid-cols-4'}">
     {#each left as item (item.href)}{@render tab(item)}{/each}
-    <div class="flex justify-center">
-      {#if app.canEditPlan}
+    {#if app.canEditPlan}
+      <div class="flex justify-center">
         <button
           type="button"
           class="-mt-5 mb-2 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform active:scale-95"
@@ -49,8 +53,8 @@
         >
           <Plus class="size-6" />
         </button>
-      {/if}
-    </div>
+      </div>
+    {/if}
     {#each right as item (item.href)}{@render tab(item)}{/each}
   </div>
 </nav>

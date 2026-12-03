@@ -59,6 +59,7 @@
       if (taskId === null) {
         // Keep the sheet and what was typed, so it can be retried.
         error = app.error ?? t('error.generic');
+        app.clearError();
         return;
       }
       const toWeek = addToWeek;

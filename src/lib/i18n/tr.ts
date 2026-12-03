@@ -572,5 +572,13 @@ export const tr: Record<MessageKey, string> = {
 
   'ms.add': 'Hedef ekle',
   'ms.noActive': 'Aktif hedef yok.',
-  'ms.noneReached': 'Henüz ulaşılan hedef yok.'
+  'ms.noneReached': 'Henüz ulaşılan hedef yok.',
+
+  'logs.detailAutoStatus': 'otomatik durum',
+  'logs.detailStatusSet': '{status} olarak ayarlandı',
+  'logs.detailAddedToWeek': 'haftaya {n} görev eklendi',
+  'error.notFoundTitle': 'Sayfa bulunamadı',
+  'error.notFoundBody': 'Bu adres yok. Taşınmış olabilir.',
+  'error.pageTitle': 'Bir sorun çıktı',
+  'error.goHome': 'Plan’a git'
 };
