@@ -575,7 +575,21 @@ export const en = {
   'del.topicBody': 'Delete "{name}"? Only topics without tasks can be deleted.',
   'del.topicFailed': 'Could not delete topic.',
   'del.taskTitle': 'Delete task?',
-  'del.taskBody': 'Delete "{name}"? Its week entries and completion history will also be removed.'
+  'del.taskBody': 'Delete "{name}"? Its week entries and completion history will also be removed.',
+
+  'error.ownerSettings': 'Only the workspace owner can change settings.',
+  'error.cannotInvite': 'You do not have permission to invite members.',
+  'error.cannotChangeRoles': 'You do not have permission to change member roles.',
+  'error.cannotRemove': 'You do not have permission to remove members.',
+  'error.ownerDelete': 'Only the workspace owner can delete it.',
+  'error.loadMembers': 'Load the member list before transferring ownership.',
+  'error.topicHasTasks': 'Remove tasks in this topic first.',
+  'error.selectWorkspace': 'Select a workspace first.',
+  'error.notConfigured': 'App is not configured. Check the Appwrite environment variables.',
+  'error.authRequired': 'Authentication is required.',
+  'error.generic': 'Something went wrong.',
+  'common.loading': 'Loading',
+  'shell.defaultWorkspace': 'My workspace'
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1,3 +1,4 @@
+import { t } from '#lib/i18n/index.svelte.js';
 import { roleCapabilities, type RoleCapabilities } from '#lib/domain/models/role-capabilities.js';
 import { readOnlyTasks } from '#lib/application/read-only-tasks.js';
 import {
@@ -256,7 +257,7 @@ export class AppStore {
       const now = infra.clock.now().toISOString();
       const workspace: Workspace = {
         id: asWorkspaceId(infra.ids.next()),
-        name: name.trim() || 'My workspace',
+        name: name.trim() || t('shell.defaultWorkspace'),
         ownerId: user.id,
         weekStartsOn: 'monday',
         categoryOverrideMode: 'any',
@@ -330,7 +331,7 @@ export class AppStore {
     const current = this.workspace;
     if (current === null) return;
     if (current.ownerId !== this.user?.id) {
-      throw new Error('Only the workspace owner can change settings.');
+      throw new Error(t('error.ownerSettings'));
     }
     await this.withBusy(async () => {
       const infra = this.requireInfrastructure();
@@ -395,7 +396,7 @@ export class AppStore {
   ): Promise<void> {
     if (this.workspace === null) return;
     if (!this.canManageMembers) {
-      throw new Error('You do not have permission to invite members.');
+      throw new Error(t('error.cannotInvite'));
     }
     await this.withBusy(async () => {
       const infra = this.requireInfrastructure();
@@ -432,7 +433,7 @@ export class AppStore {
   ): Promise<void> {
     if (this.workspace === null) return;
     if (!this.canManageMembers) {
-      throw new Error('You do not have permission to change member roles.');
+      throw new Error(t('error.cannotChangeRoles'));
     }
     await this.withBusy(async () => {
       const infra = this.requireInfrastructure();
@@ -466,7 +467,7 @@ export class AppStore {
   async removeMember(membershipId: string): Promise<void> {
     if (this.workspace === null) return;
     if (!this.canManageMembers) {
-      throw new Error('You do not have permission to remove members.');
+      throw new Error(t('error.cannotRemove'));
     }
     const member = this.members.find((item) => item.membershipId === membershipId);
     await this.withBusy(async () => {
@@ -487,7 +488,7 @@ export class AppStore {
   async deleteWorkspace(): Promise<void> {
     if (this.workspace === null) return;
     if (!this.canDelete) {
-      throw new Error('Only the workspace owner can delete it.');
+      throw new Error(t('error.ownerDelete'));
     }
     await this.withBusy(async () => {
       const infra = this.requireInfrastructure();
@@ -511,7 +512,7 @@ export class AppStore {
       );
       const targetMember = this.members.find((member) => member.userId === targetUserId);
       if (currentMember === undefined || targetMember === undefined) {
-        throw new Error('Load the member list before transferring ownership.');
+        throw new Error(t('error.loadMembers'));
       }
       await infra.team.transferOwnership(
         this.workspace!,
@@ -1278,7 +1279,7 @@ export class AppStore {
 
   async removeTopic(topicId: string): Promise<void> {
     if (this.tasks.some((task) => task.topicId === topicId)) {
-      throw new Error('Remove tasks in this topic first.');
+      throw new Error(t('error.topicHasTasks'));
     }
     const topic = this.topics.find((item) => item.id === topicId);
     await this.persist(async (infra, workspaceId) => {
@@ -1661,7 +1662,7 @@ export class AppStore {
     const user = this.requireUser();
     this.workspaces = await infra.workspaces.listAccessible();
     if (this.workspaces.length === 0) {
-      await this.createWorkspace('My workspace');
+      await this.createWorkspace(t('shell.defaultWorkspace'));
       return;
     }
     const stored = storedWorkspaceId();
@@ -1768,7 +1769,7 @@ export class AppStore {
   ): Promise<void> {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) {
-      this.error = 'Select a workspace first.';
+      this.error = t('error.selectWorkspace');
       return;
     }
     await this.queueWrite(`persist:${workspaceId}`, () =>
@@ -1838,7 +1839,7 @@ export class AppStore {
   }
 
   private requireInfrastructure(): Infrastructure {
-    if (this.infrastructure === null) throw new Error('App is not configured. Check the Appwrite environment variables.');
+    if (this.infrastructure === null) throw new Error(t('error.notConfigured'));
     if (this.workspaceRole === 'learner') {
       // Learners record progress but cannot write task rows (enforced by row permissions).
       return { ...this.infrastructure, tasks: readOnlyTasks(this.infrastructure.tasks) };
@@ -1847,7 +1848,7 @@ export class AppStore {
   }
 
   private requireUser(): AuthenticatedUser {
-    if (this.user === null) throw new Error('Authentication is required.');
+    if (this.user === null) throw new Error(t('error.authRequired'));
     return this.user;
   }
 
@@ -1868,7 +1869,7 @@ export class AppStore {
 
 
 function messageFor(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  return error instanceof Error ? error.message : t('error.generic');
 }
 
 export interface WeekCloseSummary {

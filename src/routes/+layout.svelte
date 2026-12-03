@@ -4,7 +4,7 @@
   import type { Snippet } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
-  import { i18n } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import LoginScreen from '#lib/components/login-screen.svelte';
   import AppShell from '#lib/components/app-shell.svelte';
   import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
@@ -39,7 +39,7 @@
 
 {#if app.session === 'loading'}
   <div class="grid min-h-dvh place-items-center">
-    <LoaderCircle class="size-6 animate-spin text-muted-foreground" aria-label="Loading" />
+    <LoaderCircle class="size-6 animate-spin text-muted-foreground" aria-label={t('common.loading')} />
   </div>
 {:else if app.session === 'signed-out'}
   <LoginScreen />

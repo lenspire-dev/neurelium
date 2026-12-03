@@ -576,5 +576,19 @@ export const tr: Record<MessageKey, string> = {
   'del.topicBody': '"{name}" silinsin mi? Yalnızca görevi olmayan konular silinebilir.',
   'del.topicFailed': 'Konu silinemedi.',
   'del.taskTitle': 'Görev silinsin mi?',
-  'del.taskBody': '"{name}" silinsin mi? Hafta kayıtları ve tamamlama geçmişi de silinir.'
+  'del.taskBody': '"{name}" silinsin mi? Hafta kayıtları ve tamamlama geçmişi de silinir.',
+
+  'error.ownerSettings': 'Ayarları yalnızca çalışma alanının sahibi değiştirebilir.',
+  'error.cannotInvite': 'Üye davet etme iznin yok.',
+  'error.cannotChangeRoles': 'Üye rollerini değiştirme iznin yok.',
+  'error.cannotRemove': 'Üye çıkarma iznin yok.',
+  'error.ownerDelete': 'Çalışma alanını yalnızca sahibi silebilir.',
+  'error.loadMembers': 'Sahipliği devretmeden önce üye listesini yükle.',
+  'error.topicHasTasks': 'Önce bu konudaki görevleri sil.',
+  'error.selectWorkspace': 'Önce bir çalışma alanı seç.',
+  'error.notConfigured': 'Uygulama yapılandırılmamış. Appwrite ortam değişkenlerini kontrol et.',
+  'error.authRequired': 'Giriş yapman gerekiyor.',
+  'error.generic': 'Bir şeyler ters gitti.',
+  'common.loading': 'Yükleniyor',
+  'shell.defaultWorkspace': 'Çalışma alanım'
 };
