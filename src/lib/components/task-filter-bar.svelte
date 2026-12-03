@@ -56,8 +56,8 @@
       <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         class="h-10 pl-9"
-        aria-label="Search tasks"
-        placeholder="Search tasks"
+        aria-label={t('filter.searchTasks')}
+        placeholder={t('filter.searchTasks')}
         bind:value={query}
       />
     </div>
@@ -65,23 +65,23 @@
     <div class="flex items-center gap-1">
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Sort tasks"
+        aria-label={t('filter.sortTasks')}
         value={sort}
         onchange={changeSort}
       >
-        <option value="created">Created</option>
-        <option value="updated">Updated</option>
-        <option value="title">Title</option>
-        <option value="weight">Weight</option>
-        <option value="status">Status</option>
-        <option value="done">Done date</option>
+        <option value="created">{t('filter.created')}</option>
+        <option value="updated">{t('filter.updated')}</option>
+        <option value="title">{t('common.title')}</option>
+        <option value="weight">{t('quickAdd.weight')}</option>
+        <option value="status">{t('common.status')}</option>
+        <option value="done">{t('filter.doneDate')}</option>
       </select>
       <Button
         variant="outline"
         size="icon"
         class="size-10"
-        aria-label={direction === 'asc' ? 'Sort ascending' : 'Sort descending'}
-        title={direction === 'asc' ? 'Ascending' : 'Descending'}
+        aria-label={t(direction === 'asc' ? 'filter.sortAsc' : 'filter.sortDesc')}
+        title={t(direction === 'asc' ? 'filter.asc' : 'filter.desc')}
         onclick={() => (direction = direction === 'asc' ? 'desc' : 'asc')}
       >
         {#if direction === 'asc'}
@@ -99,7 +99,7 @@
       onclick={() => (filtersOpen = !filtersOpen)}
     >
       <SlidersHorizontal class="size-4" />
-      Filters
+      {t('filter.filters')}
       {#if activeFilters > 0}
         <span class="grid size-5 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
           {activeFilters}
@@ -109,19 +109,19 @@
 
     {#if hasFilters}
       <Button variant="ghost" class="h-10 gap-1 px-2 text-xs" onclick={clearFilters}>
-        <X class="size-4" /> Clear
+        <X class="size-4" /> {t('common.clear')}
       </Button>
     {/if}
 
     {#if resultCount !== null}
-      <span class="ml-auto px-1 text-xs text-muted-foreground">{resultCount} shown</span>
+      <span class="ml-auto px-1 text-xs text-muted-foreground">{t('filter.shown', { n: resultCount })}</span>
     {/if}
   </div>
 
   {#if filtersOpen}
     <div class="mt-2 grid gap-3 border-t pt-3 sm:grid-cols-2">
       <fieldset>
-        <legend class="px-1 text-xs font-medium text-muted-foreground">Status</legend>
+        <legend class="px-1 text-xs font-medium text-muted-foreground">{t('common.status')}</legend>
         <div class="mt-1.5 flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -132,7 +132,7 @@
             aria-pressed={status === 'all'}
             onclick={() => (status = 'all')}
           >
-            All
+            {t('common.all')}
           </button>
           {#each TASK_STATUS_META as meta (meta.value)}
             <button
@@ -153,7 +153,7 @@
       </fieldset>
 
       <fieldset>
-        <legend class="px-1 text-xs font-medium text-muted-foreground">Weight</legend>
+        <legend class="px-1 text-xs font-medium text-muted-foreground">{t('quickAdd.weight')}</legend>
         <div class="mt-1.5 flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -164,7 +164,7 @@
             aria-pressed={weight === 'all'}
             onclick={() => (weight = 'all')}
           >
-            All
+            {t('common.all')}
           </button>
           {#each WEIGHTS as value (value)}
             <button

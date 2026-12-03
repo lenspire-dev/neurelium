@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -88,14 +88,14 @@
   let counts = $derived(milestoneStatusCounts(views));
   let statusTabs: readonly {
     value: MilestoneFilter;
-    label: string;
+    key: MessageKey;
     count: number;
   }[] = $derived([
-    { value: 'all', label: 'All', count: counts.total },
-    { value: 'behind', label: 'Behind', count: counts.behind },
-    { value: 'on-track', label: 'On track', count: counts.onTrack },
-    { value: 'ahead', label: 'Ahead', count: counts.ahead },
-    { value: 'reached', label: 'Reached', count: counts.reached }
+    { value: 'all', key: 'common.all', count: counts.total },
+    { value: 'behind', key: 'milestoneStatus.behind', count: counts.behind },
+    { value: 'on-track', key: 'milestoneStatus.on-track', count: counts.onTrack },
+    { value: 'ahead', key: 'milestoneStatus.ahead', count: counts.ahead },
+    { value: 'reached', key: 'milestoneStatus.reached', count: counts.reached }
   ]);
   let visibleMilestones: readonly MilestoneView[] = $derived(
     sortMilestoneViews(
@@ -118,7 +118,7 @@
 
   function categoryLabel(categoryId: CategoryId): string {
     const path = categoryPath(categoryId, app.categories);
-    if (path.length === 0) return 'Category';
+    if (path.length === 0) return t('common.category');
     return path
       .map((category) => (category.icon === null ? category.name : `${category.icon} ${category.name}`))
       .join(' / ');
@@ -126,7 +126,7 @@
 
   function topicLabel(topicId: TopicId): string {
     const topic = app.topics.find((item) => item.id === topicId);
-    if (topic === undefined) return 'Topic';
+    if (topic === undefined) return t('common.topic');
     return [
       ...categoryPath(topic.categoryId, app.categories).map((category) =>
         category.icon === null ? category.name : `${category.icon} ${category.name}`
@@ -182,7 +182,7 @@
     event.preventDefault();
     if (title.trim() === '') return;
     if (scopeId === '') {
-      app.error = 'Choose a category or topic for this milestone.';
+      app.error = t('ms.chooseScope');
       return;
     }
     if (editing !== null) {
@@ -209,9 +209,9 @@
 
   async function remove(id: string, name: string) {
     const confirmed = await askConfirm({
-      title: 'Delete milestone?',
-      description: `Delete "${name}"? Its progress history is not recoverable.`,
-      confirmLabel: 'Delete',
+      title: t('ms.deleteTitle'),
+      description: t('ms.deleteBody', { name }),
+      confirmLabel: t('common.delete'),
       destructive: true
     });
     if (confirmed) await app.removeMilestone(id);
@@ -236,14 +236,13 @@
 <div class="space-y-4">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-3xl font-bold tracking-tight">Milestones</h1>
+      <h2 class="text-xl font-bold tracking-tight">{t('ms.title')}</h2>
       <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-        Weighted goals with a deadline. See what's left, whether you're on pace, and what to
-        plan next.
+        {t('ms.intro')}
       </p>
     </div>
     <Button data-edit onclick={openCreate}>
-      <Plus class="size-4" /> Milestone
+      <Plus class="size-4" /> {t('ms.new')}
     </Button>
   </header>
 
@@ -251,30 +250,30 @@
     <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> Active
+          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> {t('ms.active')}
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.active}</dd>
       </div>
       <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> On track
+          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> {t('milestoneStatus.on-track')}
         </dt>
         <dd class="mt-0.5 flex items-baseline gap-1">
           <span class="text-xl font-semibold tabular-nums">{counts.onTrack}</span>
           {#if counts.ahead > 0}
-            <span class="text-[11px] text-muted-foreground">+{counts.ahead} ahead</span>
+            <span class="text-[11px] text-muted-foreground">{t('ms.plusAhead', { n: counts.ahead })}</span>
           {/if}
         </dd>
       </div>
       <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-destructive" aria-hidden="true"></span> Behind
+          <span class="size-2 rounded-full bg-destructive" aria-hidden="true"></span> {t('milestoneStatus.behind')}
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.behind}</dd>
       </div>
-      <div class="surface-sm p-3" title="Includes overdue milestones">
+      <div class="surface-sm p-3" title={t('ms.dueSoonHint')}>
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-shell" aria-hidden="true"></span> Due soon
+          <span class="size-2 rounded-full bg-shell" aria-hidden="true"></span> {t('ms.dueSoon')}
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.dueSoon}</dd>
       </div>
@@ -284,17 +283,11 @@
   {#if focusView}
     <section
       class="surface p-4"
-      aria-labelledby="milestone-focus"
+      aria-label={t('ms.focus')}
     >
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
-          <p
-            id="milestone-focus"
-            class="text-[11px] font-medium text-muted-foreground"
-          >
-            Focus
-          </p>
-          <h2 class="mt-1 truncate text-lg font-semibold">{focusView.milestone.title}</h2>
+          <h3 class="truncate text-lg font-semibold">{focusView.milestone.title}</h3>
           <p class="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
             <span
               class="size-2 shrink-0 rounded-full {scopeColor(focusView.milestone.scope).dotClass}"
@@ -314,10 +307,10 @@
           </span>
           <Button
             variant="outline"
-            aria-label="Open {focusView.milestone.title}"
+            aria-label={t('ms.openNamed', { name: focusView.milestone.title })}
             onclick={() => (selectedId = focusView.milestone.id)}
           >
-            Open
+            {t('common.open')}
           </Button>
         </div>
       </div>
@@ -325,10 +318,10 @@
       <div class="mt-3">
         <div class="flex items-baseline justify-between gap-2 text-sm">
           <span class="font-medium">
-            {formatPercent(focusView.progress.completionPercentage)} complete
+            {t('ms.complete', { percent: formatPercent(focusView.progress.completionPercentage) })}
           </span>
           <span class="text-xs text-muted-foreground">
-            of {focusView.progress.targetPercentage}% target
+            {t('ms.ofTarget', { percent: formatPercent(focusView.progress.targetPercentage) })}
           </span>
         </div>
         <Progress
@@ -337,9 +330,9 @@
           indicatorClass={MILESTONE_STATUS_META[focusView.status].indicatorClass}
         />
         <div class="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>Time used {formatPercent(focusView.progress.elapsedPercentage)}</span>
+          <span>{t('ms.timeUsed', { percent: formatPercent(focusView.progress.elapsedPercentage) })}</span>
           <span>
-            Due {formatDate(focusView.milestone.dueDate)} ·
+            {t('ms.due', { date: formatDate(focusView.milestone.dueDate) })} ·
             {t(milestoneDue(focusView.daysRemaining).key, milestoneDue(focusView.daysRemaining).params)}
           </span>
         </div>
@@ -360,8 +353,8 @@
                 <span
                   class="grid size-10 place-items-center text-muted-foreground"
                   role="img"
-                  title="Already in this week"
-                  aria-label="Already in this week"
+                  title={t('ms.inWeek')}
+                  aria-label={t('ms.inWeek')}
                 >
                   <Check class="size-4" />
                 </span>
@@ -370,8 +363,8 @@
                   variant="ghost"
                   size="icon"
                   class="size-10"
-                  aria-label="Add {taskDisplayName(task, app.topicForTask(task))} to this week"
-                  title="Add to this week"
+                  aria-label={t('ms.addNamedToWeek', { name: taskDisplayName(task, app.topicForTask(task)) })}
+                  title={t('ms.addToWeek')}
                   disabled={app.busy}
                   onclick={() => app.addTaskToCurrentWeek(task.id)}
                 >
@@ -387,23 +380,23 @@
 
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div
-      class="flex flex-wrap gap-1 rounded-xl border bg-muted/30 p-1"
+      class="flex flex-wrap gap-1 rounded-3xl bg-muted p-1"
       role="group"
-      aria-label="Filter milestones by status"
+      aria-label={t('ms.filterStatus')}
     >
       {#each statusTabs as tab (tab.value)}
         <button
           type="button"
           class={cn(
-            'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors',
+            'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold transition-colors',
             statusFilter === tab.value
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
+              ? 'bg-card text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'
           )}
           aria-pressed={statusFilter === tab.value}
           onclick={() => (statusFilter = tab.value)}
         >
-          {tab.label}
+          {t(tab.key)}
           <span
             class={cn(
               'rounded-full px-1.5 text-[11px] tabular-nums',
@@ -419,47 +412,47 @@
       <Input
         type="search"
         class="h-10 w-full sm:w-56"
-        aria-label="Search milestones"
-        placeholder="Search milestones"
+        aria-label={t('ms.search')}
+        placeholder={t('ms.search')}
         bind:value={milestoneQuery}
       />
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Sort milestones"
+        aria-label={t('ms.sort')}
         bind:value={sortMode}
       >
-        <option value="risk">Most at risk</option>
-        <option value="due">Due soonest</option>
-        <option value="progress">Most progress</option>
-        <option value="title">Title</option>
+        <option value="risk">{t('ms.sortRisk')}</option>
+        <option value="due">{t('ms.sortDue')}</option>
+        <option value="progress">{t('ms.sortProgress')}</option>
+        <option value="title">{t('common.title')}</option>
       </select>
     </div>
   </div>
 
   <Modal
     bind:open={dialogOpen}
-    title={editing === null ? 'New milestone' : 'Edit milestone'}
+    title={t(editing === null ? 'ms.dialogNew' : 'ms.dialogEdit')}
     description={editing === null
-      ? 'Pick a category or topic, set a target, and choose a deadline.'
-      : 'Update the target or deadline. The scope stays fixed.'}
+      ? t('ms.dialogNewHint')
+      : t('ms.dialogEditHint')}
   >
     <form class="space-y-4" onsubmit={submit}>
       <div class="space-y-2">
-        <Label for="milestone-title">Title</Label>
-        <Input id="milestone-title" bind:value={title} placeholder="Finish calculus unit" required />
+        <Label for="milestone-title">{t('common.title')}</Label>
+        <Input id="milestone-title" bind:value={title} placeholder={t('ms.titlePlaceholder')} required />
       </div>
       {#if editing !== null}
         <div class="rounded-xl border bg-muted/40 px-3 py-2.5">
-          <p class="text-xs font-medium text-muted-foreground">Scope</p>
+          <p class="text-xs font-medium text-muted-foreground">{t('ms.scope')}</p>
           <p class="mt-1 text-sm font-medium">{scopeLabel(editing.scope)}</p>
         </div>
       {:else}
         <div class="space-y-2">
-          <p class="text-sm font-medium">Scope type</p>
+          <p class="text-sm font-medium">{t('ms.scopeType')}</p>
           <div
             class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
             role="group"
-            aria-label="Scope type"
+            aria-label={t('ms.scopeType')}
           >
             <button
               type="button"
@@ -472,7 +465,7 @@
               aria-pressed={scopeKind === 'category'}
               onclick={() => setScopeKind('category')}
             >
-              Category
+              {t('common.category')}
             </button>
             <button
               type="button"
@@ -485,14 +478,14 @@
               aria-pressed={scopeKind === 'topic'}
               onclick={() => setScopeKind('topic')}
             >
-              Topic
+              {t('common.topic')}
             </button>
           </div>
         </div>
 
         <div class="space-y-2">
           <p id="scope-options-label" class="text-sm font-medium">
-            Choose {scopeKind === 'category' ? 'category' : 'topic'}
+            {t(scopeKind === 'category' ? 'ms.chooseCategory' : 'ms.chooseTopic')}
           </p>
           <div
             role="radiogroup"
@@ -502,7 +495,7 @@
             {#if scopeKind === 'category'}
               {#if categoryChoices.length === 0}
                 <p class="px-2 py-3 text-sm text-muted-foreground">
-                  No categories yet. Create one in the hierarchy first.
+                  {t('ms.noCategories')}
                 </p>
               {:else}
                 {#each categoryChoices as row (row.category.id)}
@@ -533,7 +526,7 @@
               {/if}
             {:else if topicGroups.length === 0}
               <p class="px-2 py-3 text-sm text-muted-foreground">
-                No topics yet. Create one in the hierarchy first.
+                {t('ms.noTopics')}
               </p>
             {:else}
               {#each topicGroups as group (group.row.category.id)}
@@ -573,7 +566,7 @@
           </div>
           {#if selectedScopeLabel !== ''}
             <p class="rounded-lg bg-muted px-3 py-2 text-xs">
-              <span class="text-muted-foreground">Selected:</span>
+              <span class="text-muted-foreground">{t('ms.selected')}</span>
               <span class="font-medium text-foreground">{selectedScopeLabel}</span>
             </p>
           {/if}
@@ -583,8 +576,8 @@
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <Label for="target">Target completion</Label>
-            <span class="text-sm font-medium tabular-nums">{targetPercentage}%</span>
+            <Label for="target">{t('ms.targetCompletion')}</Label>
+            <span class="text-sm font-medium tabular-nums">{formatPercent(targetPercentage)}</span>
           </div>
           <input
             id="target"
@@ -594,18 +587,18 @@
             step="1"
             bind:value={targetPercentage}
             class="h-10 w-full cursor-pointer accent-primary"
-            aria-label="Target completion percentage"
+            aria-label={t('ms.targetCompletionLabel')}
           />
         </div>
         <div class="space-y-2">
-          <Label for="due">Due date</Label>
+          <Label for="due">{t('ms.dueDate')}</Label>
           <Input id="due" type="date" bind:value={dueDate} required />
         </div>
       </div>
       <div class="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onclick={() => (dialogOpen = false)}>Cancel</Button>
+        <Button type="button" variant="ghost" onclick={() => (dialogOpen = false)}>{t('common.cancel')}</Button>
         <Button type="submit" disabled={app.busy}>
-          {editing === null ? 'Create milestone' : 'Save changes'}
+          {t(editing === null ? 'ms.create' : 'ms.saveChanges')}
         </Button>
       </div>
     </form>
@@ -614,25 +607,24 @@
   {#if views.length === 0}
     <div class="surface-dashed p-8 text-center">
       <Target class="mx-auto size-8 text-muted-foreground" />
-      <h2 class="mt-3 text-base font-semibold">Set a long-term goal</h2>
+      <h2 class="mt-3 text-base font-semibold">{t('ms.emptyTitle')}</h2>
       <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-        A milestone tracks weighted task progress inside a category or topic, compares it
-        with the time left, and shows what to do next.
+        {t('ms.emptyBody')}
       </p>
       <ul class="mx-auto mt-4 grid max-w-md gap-1.5 text-left text-sm text-muted-foreground">
-        <li>• Measured by task weight, not raw task count.</li>
-        <li>• Pace compares progress with the deadline.</li>
-        <li>• Remaining tasks can be planned into the week.</li>
+        <li>• {t('ms.emptyPoint1')}</li>
+        <li>• {t('ms.emptyPoint2')}</li>
+        <li>• {t('ms.emptyPoint3')}</li>
       </ul>
       <Button data-edit class="mt-5" onclick={openCreate}>
-        <Flag class="size-4" /> Add first milestone
+        <Flag class="size-4" /> {t('ms.addFirst')}
       </Button>
     </div>
   {:else if visibleMilestones.length === 0}
     <div class="surface-dashed p-8 text-center">
-      <h2 class="text-base font-semibold">No milestones match</h2>
+      <h2 class="text-base font-semibold">{t('ms.noMatch')}</h2>
       <p class="mt-1 text-sm text-muted-foreground">
-        Try a different status, or clear the search.
+        {t('ms.noMatchHint')}
       </p>
       <Button
         variant="outline"
@@ -642,7 +634,7 @@
           milestoneQuery = '';
         }}
       >
-        Clear filters
+        {t('ms.clearFilters')}
       </Button>
     </div>
   {:else}

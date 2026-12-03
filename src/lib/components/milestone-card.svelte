@@ -37,12 +37,12 @@
   let overdue = $derived(view.daysRemaining < 0 && !view.reached);
   let paceLabel = $derived(
     view.reached
-      ? 'Target reached'
+      ? t('ms.reached')
       : gap > 0
-        ? `${gap} pts ahead`
+        ? t('ms.ptsAhead', { n: gap })
         : gap < 0
-          ? `${Math.abs(gap)} pts behind`
-          : 'On pace'
+          ? t('ms.ptsBehind', { n: Math.abs(gap) })
+          : t('ms.onPace')
   );
 </script>
 
@@ -66,16 +66,16 @@
   </div>
 
   <p class={cn('mt-2 text-xs', overdue ? 'text-destructive' : 'text-muted-foreground')}>
-    Due {formatDate(view.milestone.dueDate)} · {t(milestoneDue(view.daysRemaining).key, milestoneDue(view.daysRemaining).params)}
+    {t('ms.due', { date: formatDate(view.milestone.dueDate) })} · {t(milestoneDue(view.daysRemaining).key, milestoneDue(view.daysRemaining).params)}
   </p>
 
   <div class="mt-3">
     <div class="flex items-baseline justify-between gap-2 text-sm">
       <span class="font-medium">
-        {formatPercent(view.progress.completionPercentage)} complete
+        {t('ms.complete', { percent: formatPercent(view.progress.completionPercentage) })}
       </span>
       <span class="text-xs text-muted-foreground">
-        of {view.progress.targetPercentage}% target
+        {t('ms.ofTarget', { percent: formatPercent(view.progress.targetPercentage) })}
       </span>
     </div>
     <Progress
@@ -84,25 +84,29 @@
       indicatorClass={meta.indicatorClass}
     />
     <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-      <span>Time used {formatPercent(view.progress.elapsedPercentage)}</span>
+      <span>{t('ms.timeUsed', { percent: formatPercent(view.progress.elapsedPercentage) })}</span>
       <span class={cn(gap < 0 && !view.reached && 'text-destructive')}>{paceLabel}</span>
     </div>
   </div>
 
   <p class="mt-3 text-xs text-muted-foreground">
-    {view.progress.completedTaskCount}/{view.progress.totalTaskCount} tasks ·
-    {formatWeight(view.progress.completedWeight)}/{formatWeight(view.progress.totalWeight)} weight
+    {t('ms.counts', {
+      done: view.progress.completedTaskCount,
+      total: view.progress.totalTaskCount,
+      doneWeight: formatWeight(view.progress.completedWeight),
+      totalWeight: formatWeight(view.progress.totalWeight)
+    })}
   </p>
 
   <div class="mt-3 border-t pt-3">
     <p class="text-[11px] font-medium text-muted-foreground">
-      Next up
+      {t('ms.nextUp')}
     </p>
     {#if view.progress.totalTaskCount === 0}
-      <p class="mt-1.5 text-sm text-muted-foreground">No tasks in this scope yet.</p>
+      <p class="mt-1.5 text-sm text-muted-foreground">{t('ms.noScopeTasks')}</p>
     {:else if view.nextTasks.length === 0}
       <p class="mt-1.5 text-sm text-muted-foreground">
-        Every task in this scope is complete.
+        {t('ms.allComplete')}
       </p>
     {:else}
       <ul class="mt-1.5 space-y-1">
@@ -113,8 +117,8 @@
             {#if inCurrentWeek.has(task.id)}
               <span
                 class="grid size-10 shrink-0 place-items-center text-muted-foreground"
-                title="Already in this week"
-                aria-label="Already in this week"
+                title={t('ms.inWeek')}
+                aria-label={t('ms.inWeek')}
               >
                 <Check class="size-4" />
               </span>
@@ -123,8 +127,8 @@
                 variant="ghost"
                 size="icon"
                 class="size-10 shrink-0"
-                aria-label="Add {task.title} to this week"
-                title="Add to this week"
+                aria-label={t('ms.addNamedToWeek', { name: task.title })}
+                title={t('ms.addToWeek')}
                 disabled={busy}
                 onclick={() => onAddTask(task.id)}
               >
@@ -136,7 +140,7 @@
       </ul>
       {#if view.remainingTasks.length > view.nextTasks.length}
         <p class="mt-1.5 text-[11px] text-muted-foreground">
-          +{view.remainingTasks.length - view.nextTasks.length} more remaining
+          {t('ms.moreRemaining', { n: view.remainingTasks.length - view.nextTasks.length })}
         </p>
       {/if}
     {/if}
@@ -146,10 +150,10 @@
     <Button
       variant="outline"
       class="w-full"
-      aria-label="View progress for {view.milestone.title}"
+      aria-label={t('ms.viewProgressNamed', { name: view.milestone.title })}
       onclick={onOpen}
     >
-      View progress
+      {t('ms.viewProgress')}
     </Button>
   </div>
 </article>

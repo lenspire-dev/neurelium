@@ -62,19 +62,19 @@
   );
   let paceSentence = $derived(
     view.reached
-      ? 'The target has been reached.'
+      ? t('ms.sentenceReached')
       : gap > 0
-        ? `${gap} points ahead of schedule.`
+        ? t('ms.sentenceAhead', { n: gap })
         : gap < 0
-          ? `${Math.abs(gap)} points behind schedule.`
-          : 'Exactly on schedule.'
+          ? t('ms.sentenceBehind', { n: Math.abs(gap) })
+          : t('ms.sentenceOn')
   );
 </script>
 
 <Modal
   open={true}
   title={view.milestone.title}
-  description={`${scopeLabel} · due ${formatDate(view.milestone.dueDate)}`}
+  description={t('ms.dialogDescription', { scope: scopeLabel, date: formatDate(view.milestone.dueDate) })}
   class="max-w-2xl"
   onOpenChange={(open) => {
     if (!open) onClose();
@@ -95,9 +95,9 @@
     <div class="flex items-baseline justify-between gap-2">
       <p class="text-2xl font-semibold tabular-nums">
         {formatPercent(view.progress.completionPercentage)}
-        <span class="text-sm font-normal text-muted-foreground">complete</span>
+        <span class="text-sm font-normal text-muted-foreground">{t('ms.completeShort')}</span>
       </p>
-      <p class="text-sm text-muted-foreground">{view.progress.targetPercentage}% target</p>
+      <p class="text-sm text-muted-foreground">{t('ms.target', { percent: formatPercent(view.progress.targetPercentage) })}</p>
     </div>
     <Progress
       value={view.progress.targetProgressPercentage}
@@ -105,8 +105,8 @@
       indicatorClass={meta.indicatorClass}
     />
     <div class="mt-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-      <span>Target progress {formatPercent(view.progress.targetProgressPercentage)}</span>
-      <span>Time used {formatPercent(view.progress.elapsedPercentage)}</span>
+      <span>{t('ms.targetProgress', { percent: formatPercent(view.progress.targetProgressPercentage) })}</span>
+      <span>{t('ms.timeUsed', { percent: formatPercent(view.progress.elapsedPercentage) })}</span>
     </div>
     <p
       class={cn(
@@ -120,19 +120,19 @@
 
   <div class="mt-3 grid grid-cols-3 gap-2">
     <div class="rounded-xl bg-muted/60 px-2.5 py-2">
-      <p class="text-[11px] text-muted-foreground">Tasks</p>
+      <p class="text-[11px] text-muted-foreground">{t('common.tasksLabel')}</p>
       <p class="text-sm font-medium tabular-nums">
         {view.progress.completedTaskCount}/{view.progress.totalTaskCount}
       </p>
     </div>
     <div class="rounded-xl bg-muted/60 px-2.5 py-2">
-      <p class="text-[11px] text-muted-foreground">Weight</p>
+      <p class="text-[11px] text-muted-foreground">{t('quickAdd.weight')}</p>
       <p class="text-sm font-medium tabular-nums">
         {formatWeight(view.progress.completedWeight)}/{formatWeight(view.progress.totalWeight)}
       </p>
     </div>
     <div class="rounded-xl bg-muted/60 px-2.5 py-2">
-      <p class="text-[11px] text-muted-foreground">Time used</p>
+      <p class="text-[11px] text-muted-foreground">{t('ms.timeUsedLabel')}</p>
       <p class="text-sm font-medium tabular-nums">
         {formatPercent(view.progress.elapsedPercentage)}
       </p>
@@ -141,57 +141,52 @@
 
   <div class="mt-3 rounded-xl border p-3 text-sm">
     {#if view.progress.totalTaskCount === 0}
-      <p class="font-medium">No tasks to track yet</p>
+      <p class="font-medium">{t('ms.noTrack')}</p>
       <p class="mt-0.5 text-muted-foreground">
-        Add tasks to this category or topic and progress will appear here.
+        {t('ms.noTrackHint')}
       </p>
     {:else if view.reached}
-      <p class="font-medium">Target reached</p>
+      <p class="font-medium">{t('ms.reached')}</p>
       <p class="mt-0.5 text-muted-foreground">
-        The scope is {formatPercent(view.progress.completionPercentage)} complete against a
-        {view.progress.targetPercentage}% target.
+        {t('ms.reachedBody', { percent: formatPercent(view.progress.completionPercentage), target: formatPercent(view.progress.targetPercentage) })}
       </p>
     {:else if projection.projectedDate !== null}
       <p class="font-medium">
-        At your recent pace ({formatWeight(projection.recentWeeklyWeight)} weight/week),
-        you would hit the target around {formatDate(projection.projectedDate)}.
+        {t('ms.projection', { weight: formatWeight(projection.recentWeeklyWeight), date: formatDate(projection.projectedDate) })}
       </p>
       <p class="mt-1 text-muted-foreground">
         {#if projection.daysLate !== null && projection.daysLate > 0}
-          That is {projection.daysLate} days after the deadline.
+          {t('ms.daysAfter', { n: projection.daysLate })}
         {:else if projection.daysLate !== null && projection.daysLate < 0}
-          That is {Math.abs(projection.daysLate)} days before the deadline.
+          {t('ms.daysBefore', { n: Math.abs(projection.daysLate) })}
         {:else}
-          That lands on the deadline.
+          {t('ms.onDeadline')}
         {/if}
         {#if weeksLeft > 0}
-          On time needs about {formatWeight(projection.requiredWeeklyWeight)}
-          weight/week for the remaining {weeksLeft}
-          {weeksLeft === 1 ? 'week' : 'weeks'}.
+          {t(weeksLeft === 1 ? 'ms.needWeek' : 'ms.needWeeks', { weight: formatWeight(projection.requiredWeeklyWeight), n: weeksLeft })}
         {:else if view.daysRemaining < 0}
-          The deadline has passed.
+          {t('ms.passed')}
         {:else}
-          The deadline is today.
+          {t('ms.today')}
         {/if}
       </p>
     {:else}
-      <p class="font-medium">No pace estimate yet</p>
+      <p class="font-medium">{t('ms.noEstimate')}</p>
       <p class="mt-0.5 text-muted-foreground">
-        Complete a few tasks in this scope and a projected date will appear.
+        {t('ms.noEstimateHint')}
       </p>
     {/if}
     {#if view.progress.totalTaskCount > 0}
       <p class="mt-1 text-xs text-muted-foreground">
-        {formatWeight(projection.remainingToTarget)} weight left to hit the
-        {view.progress.targetPercentage}% target.
+        {t('ms.weightLeft', { weight: formatWeight(projection.remainingToTarget), target: formatPercent(view.progress.targetPercentage) })}
       </p>
     {/if}
   </div>
 
   <section class="mt-4">
     <div class="flex items-baseline justify-between gap-2">
-      <h3 class="text-sm font-semibold">Momentum</h3>
-      <p class="text-xs text-muted-foreground">Weight completed per week</p>
+      <h3 class="text-sm font-semibold">{t('ms.momentum')}</h3>
+      <p class="text-xs text-muted-foreground">{t('ms.momentumHint')}</p>
     </div>
     <div class="mt-2 flex h-24 items-end gap-1">
       {#each momentum as week (week.weekStart)}
@@ -205,8 +200,8 @@
               ? `${Math.max(8, Math.round((week.weight / maxMomentum) * 100))}%`
               : '2px'}
             role="img"
-            aria-label={`Week of ${formatDate(week.weekStart)}: ${formatWeight(week.weight)} weight from ${week.count} tasks`}
-            title={`${formatDate(week.weekStart)}: ${formatWeight(week.weight)} weight`}
+            aria-label={t('ms.weekBar', { date: formatDate(week.weekStart), weight: formatWeight(week.weight), n: week.count })}
+            title={t('ms.weekTitle', { date: formatDate(week.weekStart), weight: formatWeight(week.weight) })}
           ></div>
         </div>
       {/each}
@@ -220,14 +215,14 @@
     </div>
     {#if momentum.every((week) => week.weight === 0)}
       <p class="mt-1 text-xs text-muted-foreground">
-        No completions in this scope over the last six weeks.
+        {t('ms.noMomentum')}
       </p>
     {/if}
   </section>
 
   {#if showTopics}
     <section class="mt-4">
-      <h3 class="text-sm font-semibold">Where the work is</h3>
+      <h3 class="text-sm font-semibold">{t('ms.whereWork')}</h3>
       <ul class="mt-2 space-y-2">
         {#each visibleTopics as item (item.topic.id)}
           <li>
@@ -243,15 +238,14 @@
               indicatorClass={scopeColor.barClass}
             />
             <p class="mt-1 text-[11px] text-muted-foreground">
-              {item.completedTaskCount}/{item.totalTaskCount} tasks ·
-              {formatWeight(item.completedWeight)}/{formatWeight(item.totalWeight)} weight
+              {t('ms.counts', { done: item.completedTaskCount, total: item.totalTaskCount, doneWeight: formatWeight(item.completedWeight), totalWeight: formatWeight(item.totalWeight) })}
             </p>
           </li>
         {/each}
       </ul>
       {#if topicProgress.length > visibleTopics.length}
         <p class="mt-1.5 text-[11px] text-muted-foreground">
-          +{topicProgress.length - visibleTopics.length} more topics
+          {t('ms.moreTopics', { n: topicProgress.length - visibleTopics.length })}
         </p>
       {/if}
     </section>
@@ -259,15 +253,15 @@
 
   <section class="mt-4">
     <div class="flex items-baseline justify-between gap-2">
-      <h3 class="text-sm font-semibold">What's left</h3>
+      <h3 class="text-sm font-semibold">{t('ms.whatsLeft')}</h3>
       <p class="text-xs text-muted-foreground tabular-nums">
-        {view.remainingTasks.length} tasks · {formatWeight(remainingWeight)} weight
+        {t('ms.leftSummary', { n: view.remainingTasks.length, weight: formatWeight(remainingWeight) })}
       </p>
     </div>
     {#if view.progress.totalTaskCount === 0}
-      <p class="mt-2 text-sm text-muted-foreground">No tasks in this scope yet.</p>
+      <p class="mt-2 text-sm text-muted-foreground">{t('ms.noScopeTasks')}</p>
     {:else if view.remainingTasks.length === 0}
-      <p class="mt-2 text-sm text-muted-foreground">No open tasks in this scope.</p>
+      <p class="mt-2 text-sm text-muted-foreground">{t('ms.noOpen')}</p>
     {:else}
       <ul class="mt-2 max-h-64 divide-y overflow-y-auto rounded-xl border">
         {#each view.remainingTasks as task (task.id)}
@@ -283,8 +277,8 @@
               <span
                 class="grid size-10 shrink-0 place-items-center text-muted-foreground"
                 role="img"
-                title="Already in this week"
-                aria-label="Already in this week"
+                title={t('ms.inWeek')}
+                aria-label={t('ms.inWeek')}
               >
                 <Check class="size-4" />
               </span>
@@ -293,8 +287,8 @@
                 variant="ghost"
                 size="icon"
                 class="size-10 shrink-0"
-                aria-label="Add {task.title} to this week"
-                title="Add to this week"
+                aria-label={t('ms.addNamedToWeek', { name: task.title })}
+                title={t('ms.addToWeek')}
                 disabled={busy}
                 onclick={() => onAddTask(task.id)}
               >
@@ -314,15 +308,15 @@
         class="text-destructive hover:bg-destructive/10 hover:text-destructive"
         onclick={onDelete}
       >
-        <Trash2 class="size-4" /> Delete
+        <Trash2 class="size-4" /> {t('common.delete')}
       </Button>
     {:else}
       <span></span>
     {/if}
     <div class="flex gap-2">
-      <Button variant="ghost" onclick={onClose}>Close</Button>
+      <Button variant="ghost" onclick={onClose}>{t('common.close')}</Button>
       <Button data-edit onclick={onEdit}>
-        <Pencil class="size-4" /> Edit
+        <Pencil class="size-4" /> {t('common.edit')}
       </Button>
     </div>
   </div>
