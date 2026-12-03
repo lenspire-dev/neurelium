@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -23,23 +23,23 @@ import { calculateCategoryStatus } from '#lib/domain/algorithms/category-status.
   import { formatDate, formatPercent, formatTimestamp } from '#lib/presentation/format.js';
   import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
   import {
-    categoryComparator,
     filterTasks,
     sortTasks,
     sortTopics,
-    type CategorySortKey,
     type SortDirection,
     type TaskFilterStatus,
     type TaskFilterWeight,
-    type TaskSortKey,
-    type TopicSortKey
+    type TaskSortKey
   } from '#lib/presentation/sorting.js';
+  import { categoryDescendantIds, categoryPath } from '#lib/presentation/tree.js';
   import {
-    categoryChildIds,
-    categoryDescendantIds,
-    categoryPath,
-    visibleCategoryRows
-  } from '#lib/presentation/tree.js';
+    scheduleState,
+    tasksToSchedule,
+    type ScheduleState
+  } from '#lib/domain/algorithms/week-selection.js';
+  import { startOfWeek } from '#lib/domain/algorithms/week.js';
+  import ActionMenu, { type MenuAction } from '#lib/components/ui/action-menu.svelte';
+  import { Progress } from '#lib/components/ui/progress/index.js';
   import type { CategoryColor } from '#lib/domain/models/category-color.js';
 import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   import { DEFAULT_WEIGHT_GRADE, normalizeWeightGrade, type WeightGrade } from '#lib/domain/models/weight.js';
@@ -48,19 +48,25 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   import { asCategoryId, asTopicId, type CategoryId } from '#lib/domain/models/identifiers.js';
   import {
     CalendarPlus,
+    Check,
     ChevronLeft,
     ChevronRight,
     FolderPlus,
     ListTree,
     Pencil,
     Plus,
+    Search,
     Trash2,
-    Upload
+    Upload,
+    X
   } from '@lucide/svelte';
+
+  const byName = (a: Category, b: Category) => a.name.localeCompare(b.name);
 
   let selectedId = $state<string | null>(null);
   let mobileDetail = $state(false);
-  let collapsed = $state(new Set<string>());
+  let searching = $state(false);
+  let toggledTopics = $state(new Set<string>());
 
   let categoryDialogOpen = $state(false);
   let categoryEditing = $state<Category | null>(null);
@@ -69,6 +75,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let categoryIcon = $state<string | null>(null);
   let categoryWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let categoryColor = $state<CategoryColor | null>(null);
+  let categoryStatus = $state<CategoryStatus | 'auto'>('auto');
 
   let topicDialogOpen = $state(false);
   let topicEditing = $state<Topic | null>(null);
@@ -84,8 +91,6 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let taskStatus = $state<TaskStatus>('todo');
   let taskDoneDate = $state('');
 
-  let categorySort = $state<CategorySortKey>('name');
-  let topicSort = $state<TopicSortKey>('name');
   let taskSort = $state<TaskSortKey>('created');
   let taskSortDirection = $state<SortDirection>('desc');
   let taskFilterStatus = $state<TaskFilterStatus>('all');
@@ -128,61 +133,110 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   });
 
   let categoryColors = $derived(buildCategoryColorMap(app.categories));
-  let childIds = $derived(categoryChildIds(app.categories));
-  let rows = $derived(
-    visibleCategoryRows(app.categories, collapsed, categoryComparator(categorySort, 'asc'))
+  let rootCategories = $derived(
+    app.categories.filter((category) => category.parentId === null).sort(byName)
   );
   let selected = $derived(
-    app.categories.find((category) => category.id === selectedId) ??
-      app.categories
-        .filter((category) => category.parentId === null)
-        .sort((a, b) => a.name.localeCompare(b.name))[0] ??
-      null
+    app.categories.find((category) => category.id === selectedId) ?? rootCategories[0] ?? null
   );
   let path = $derived(categoryPath(selected?.id ?? null, app.categories));
-  let selectedStatus = $derived(
-    selected === null
-      ? null
-      : calculateCategoryStatus({
-          categoryId: selected.id,
-          categories: app.categories,
-          topics: app.topics,
-          tasks: app.tasks,
-          overrideMode: app.workspace?.categoryOverrideMode ?? 'any'
-        })
-  );
+  let rootId = $derived(path[0]?.id ?? null);
   let childCategories = $derived(
-    app.categories
-      .filter((category) => category.parentId === selected?.id)
-      .slice()
-      .sort(categoryComparator(categorySort, 'asc'))
+    app.categories.filter((category) => category.parentId === selected?.id).sort(byName)
   );
   let topics = $derived(
     sortTopics(
       app.topics.filter((topic) => topic.categoryId === selected?.id),
-      topicSort
+      'name'
     )
   );
   let currentWeekTaskIds = $derived(
     new Set(app.entriesWithTask().map((item) => item.task.id))
   );
-  let taskFilters = $derived({
-    status: taskFilterStatus,
-    weight: taskFilterWeight,
-    query: taskQuery
-  });
-  let filteredTaskCount = $derived(filterTasks(app.tasks, taskFilters).length);
+  let searchResults = $derived(
+    sortTasks(
+      filterTasks(app.tasks, {
+        status: taskFilterStatus,
+        weight: taskFilterWeight,
+        query: taskQuery
+      }),
+      taskSort,
+      taskSortDirection
+    )
+  );
+
+  function statusFor(categoryId: CategoryId) {
+    return calculateCategoryStatus({
+      categoryId,
+      categories: app.categories,
+      topics: app.topics,
+      tasks: app.tasks,
+      overrideMode: app.workspace?.categoryOverrideMode ?? 'any'
+    });
+  }
 
   function selectCategory(category: Category) {
     selectedId = category.id;
     mobileDetail = true;
   }
 
-  function toggleCategory(id: string) {
-    const next = new Set(collapsed);
+  function goBack() {
+    if (selected?.parentId) selectedId = selected.parentId;
+    else mobileDetail = false;
+  }
+
+  function toggleSearch() {
+    searching = !searching;
+    if (!searching) {
+      taskQuery = '';
+      taskFilterStatus = 'all';
+      taskFilterWeight = 'all';
+    }
+  }
+
+  /** A category with a single topic starts open; otherwise topics start folded. */
+  function isTopicOpen(id: string): boolean {
+    return toggledTopics.has(id) !== (topics.length === 1);
+  }
+
+  function toggleTopic(id: string) {
+    const next = new Set(toggledTopics);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    collapsed = next;
+    toggledTopics = next;
+  }
+
+  function categoryActions(category: Category): MenuAction[] {
+    return [
+      { label: t('h.editCategory'), icon: Pencil, onSelect: () => openCategoryEdit(category) },
+      { label: t('h.addSubcategory'), icon: FolderPlus, onSelect: () => openCategoryCreate(category.id) },
+      ...(app.canDelete
+        ? [{ label: t('common.delete'), icon: Trash2, destructive: true, onSelect: () => void deleteCategory(category) }]
+        : [])
+    ];
+  }
+
+  function topicActions(topic: Topic): MenuAction[] {
+    return [
+      { label: t('h.addTask'), icon: Plus, onSelect: () => openTaskCreate(topic.id) },
+      { label: t('topic.edit'), icon: Pencil, onSelect: () => openTopicEdit(topic) },
+      ...(app.canDelete
+        ? [{ label: t('common.delete'), icon: Trash2, destructive: true, onSelect: () => void deleteTopic(topic) }]
+        : [])
+    ];
+  }
+
+  function pathLabel(task: Task): string {
+    const topic = app.topicForTask(task);
+    if (topic === undefined) return '';
+    return [...categoryPath(topic.categoryId, app.categories).map((item) => item.name), topic.name].join(' / ');
+  }
+
+  function deleteEditedTask() {
+    const task = taskEditing;
+    if (task === null) return;
+    taskDialogOpen = false;
+    void deleteTask(task);
   }
 
   function openCategoryCreate(parentId: CategoryId | null) {
@@ -202,6 +256,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     categoryIcon = category.icon;
     categoryWeight = normalizeWeightGrade(category.importanceWeight);
     categoryColor = category.color;
+    categoryStatus = category.statusOverride ?? 'auto';
     categoryDialogOpen = true;
   }
 
@@ -252,6 +307,10 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         categoryIcon,
         categoryColor
       );
+      const override = categoryStatus === 'auto' ? null : categoryStatus;
+      if (app.error === null && override !== (categoryEditing.statusOverride ?? null)) {
+        await app.setCategoryStatusOverride(categoryEditing.id, override);
+      }
     } else {
       await app.addCategory(
         categoryParentId,
@@ -382,9 +441,6 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     try {
       await app.removeCategory(category.id);
       if (selectedId === category.id) selectedId = category.parentId;
-      const next = new Set(collapsed);
-      next.delete(category.id);
-      collapsed = next;
     } catch (error) {
       app.error = error instanceof Error ? error.message : t('del.categoryFailed');
     }
@@ -421,387 +477,299 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     return key === undefined ? CATEGORY_COLOR_META.amber : CATEGORY_COLOR_META[key];
   }
 
-  function taskCount(topicId: string): number {
-    return app.tasksForTopic(topicId).length;
-  }
-
-  function visibleTasks(topicId: string): Task[] {
-    return sortTasks(
-      filterTasks(app.tasksForTopic(topicId), taskFilters),
-      taskSort,
-      taskSortDirection
-    );
+  function topicTasks(topicId: string): Task[] {
+    return sortTasks(app.tasksForTopic(topicId), 'created', 'desc');
   }
 </script>
 
 
-<div class="space-y-5">
-  <header class="flex flex-wrap items-end justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-bold tracking-tight">{t('h.title')}</h2>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {t('h.intro')}
-      </p>
-    </div>
-    <div class="flex gap-2">
-      <Button data-edit variant="outline" onclick={openImport}>
-        <Upload class="size-4" /> {t('h.import')}
-      </Button>
-      <Button data-edit onclick={() => openCategoryCreate(null)}>
-        <Plus class="size-4" /> {t('h.category')}
-      </Button>
+<div class="space-y-4">
+  <header class="flex items-center justify-between gap-2">
+    <h2 class="text-xl font-bold tracking-tight">{searching ? t('h.searchTitle') : t('h.title')}</h2>
+    <div class="flex items-center">
+      {#if app.categories.length > 0}
+        <button
+          type="button"
+          class="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+          aria-label={t(searching ? 'h.closeSearch' : 'filter.searchTasks')}
+          aria-pressed={searching}
+          onclick={toggleSearch}
+        >
+          {#if searching}<X class="size-5" />{:else}<Search class="size-5" />{/if}
+        </button>
+      {/if}
+      {#if app.canEditPlan && !searching}
+        <ActionMenu
+          label={t('h.listActions')}
+          actions={[
+            { label: t('h.addCategory'), icon: FolderPlus, onSelect: () => openCategoryCreate(null) },
+            { label: t('h.import'), icon: Upload, onSelect: openImport }
+          ]}
+        />
+      {/if}
     </div>
   </header>
+
+  {#if app.canEditPlan && app.weekStart !== startOfWeek(app.today)}
+    <p class="rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell" role="status">
+      {t('h.addsToWeek', { week: i18n.date(app.weekStart, { day: 'numeric', month: 'long' }) })}
+    </p>
+  {/if}
 
   {#if app.categories.length === 0}
     <div class="surface-dashed p-8 text-center">
       <ListTree class="mx-auto size-8 text-muted-foreground" />
-      <h2 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h2>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {t('h.noCategoriesHint')}
-      </p>
-      <Button data-edit class="mt-4" onclick={() => openCategoryCreate(null)}>
-        <Plus class="size-4" /> {t('h.addFirstCategory')}
-      </Button>
+      <h3 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h3>
+      <p class="mt-1 text-sm text-muted-foreground">{t('h.noCategoriesHint')}</p>
+      {#if app.canEditPlan}
+        <Button class="mt-4" onclick={() => openCategoryCreate(null)}>
+          <Plus class="size-4" /> {t('h.addFirstCategory')}
+        </Button>
+      {/if}
     </div>
-  {:else}
-    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">{t('h.structure')}</span>
-      <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label={t('h.sortCategories')}
-        bind:value={categorySort}
-      >
-        <option value="name">{t('h.byCategoryName')}</option>
-        <option value="created">{t('h.newestCategory')}</option>
-        <option value="importance">{t('h.byCategoryWeight')}</option>
-      </select>
-      <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label={t('h.sortTopics')}
-        bind:value={topicSort}
-      >
-        <option value="name">{t('h.byTopicName')}</option>
-        <option value="created">{t('h.newestTopic')}</option>
-      </select>
-    </div>
-
+  {:else if searching}
     <TaskFilterBar
       bind:sort={taskSort}
       bind:direction={taskSortDirection}
       bind:status={taskFilterStatus}
       bind:weight={taskFilterWeight}
       bind:query={taskQuery}
-      resultCount={filteredTaskCount}
+      resultCount={searchResults.length}
     />
-
+    {#if searchResults.length === 0}
+      <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">{t('h.noTaskMatch')}</p>
+    {:else}
+      <ul class="space-y-2">
+        {#each searchResults as task (task.id)}
+          <li class="surface-sm px-3">
+            {@render taskRow(task, pathLabel(task))}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {:else}
     <div class="grid gap-4 lg:grid-cols-[20rem_1fr]">
       <section class={mobileDetail ? 'hidden lg:block' : ''} aria-label={t('h.tree')}>
-        <div class="surface p-2">
-          <div class="flex items-center justify-between px-2 py-1.5">
-            <h2 class="text-xs font-medium text-muted-foreground">
-              {t('h.structure')}
-            </h2>
-            <span class="text-xs text-muted-foreground">{app.categories.length}</span>
-          </div>
-          <div class="space-y-0.5">
-            {#each rows as row (row.category.id)}
-              {@const hasChildren = childIds.has(row.category.id)}
-              {@const isCollapsed = collapsed.has(row.category.id)}
-              <div
-                class="flex items-center gap-0.5 rounded-2xl pr-1 {selected?.id === row.category.id
-                  ? 'bg-muted'
-                  : 'hover:bg-muted/60'}"
-                style="padding-left: {row.depth * 14}px"
-              >
-                {#if hasChildren}
-                  <button
-                    type="button"
-                    class="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background"
-                    aria-label={t(isCollapsed ? 'h.expand' : 'h.collapse', { name: row.category.name })}
-                    onclick={() => toggleCategory(row.category.id)}
-                  >
-                    <ChevronRight class="size-4 transition-transform {isCollapsed ? '' : 'rotate-90'}" />
-                  </button>
-                {:else}
-                  <span class="size-10 shrink-0"></span>
-                {/if}
-                <button
-                  type="button"
-                  class="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-left"
-                  onclick={() => selectCategory(row.category)}
-                >
-                  <span
-                    class="size-2.5 shrink-0 rounded-full {colorMetaFor(row.category.id).dotClass}"
-                    aria-hidden="true"
-                  ></span>
-                  {#if row.category.icon !== null}<span aria-hidden="true">{row.category.icon}</span>{/if}
-                  <span class="truncate text-sm font-medium">{row.category.name}</span>
-                </button>
-                <WeightBadge value={row.category.importanceWeight} />
-              </div>
-            {/each}
-          </div>
-        </div>
+        <ul class="space-y-2">
+          {#each rootCategories as category (category.id)}
+            {@render categoryRow(category, rootId === category.id)}
+          {/each}
+        </ul>
+        {#if app.canEditPlan}
+          {@render addButton(t('h.addCategory'), () => openCategoryCreate(null))}
+        {/if}
       </section>
 
-      <section class={mobileDetail ? '' : 'hidden lg:block'} aria-label={t('h.details')}>
+      <section class={mobileDetail ? 'min-w-0' : 'hidden min-w-0 lg:block'} aria-label={t('h.details')}>
         {#if selected}
-          <div class="space-y-4">
-            <div class="surface p-4">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="size-10 lg:hidden"
-                      aria-label={t('h.back')}
-                      onclick={() => (mobileDetail = false)}
-                    >
-                      <ChevronLeft class="size-4" />
-                    </Button>
+          {@const status = statusFor(selected.id)}
+          {@const offer = scheduleState(app.tasksInCategory(selected.id), currentWeekTaskIds)}
+          <div class="space-y-3">
+            <div class="surface p-3">
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  class="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted {selected.parentId === null ? 'lg:hidden' : ''}"
+                  aria-label={t(selected.parentId === null ? 'h.back' : 'h.backParent')}
+                  onclick={goBack}
+                >
+                  <ChevronLeft class="size-5" />
+                </button>
+                <div class="min-w-0 flex-1">
+                  {#if path.length > 1}
                     <p class="truncate text-xs text-muted-foreground">
-                      {path.map((item) => item.name).join(' / ')}
+                      {path.slice(0, -1).map((item) => item.name).join(' / ')}
                     </p>
-                  </div>
-                  <div class="mt-1 flex flex-wrap items-center gap-2">
-                    <span
-                      class="size-3 shrink-0 rounded-full {colorMetaFor(selected.id).dotClass}"
-                      aria-hidden="true"
-                    ></span>
-                    {#if selected.icon !== null}<span class="text-xl" aria-hidden="true">{selected.icon}</span>{/if}
-                    <h2 class="text-xl font-semibold tracking-tight">{selected.name}</h2>
-                    <WeightBadge value={selected.importanceWeight} />
-                  </div>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    {t('h.summary', { subcategories: childCategories.length, topics: topics.length })}
-                  </p>
-                  <p class="mt-0.5 text-[11px] text-muted-foreground">
-                    {t('h.createdAt', { date: formatTimestamp(selected.createdAt) })}
-                  </p>
-                  {#if selectedStatus !== null}
-                    <div class="mt-2 flex flex-wrap items-center gap-2">
-                      <TaskStatusBadge status={selectedStatus.status} />
-                      <span class="text-xs text-muted-foreground">
-                        {t('h.progress', { percent: formatPercent(selectedStatus.completionPercentage), done: selectedStatus.completedTasks, total: selectedStatus.totalTasks })}
-                      </span>
-                      {#if selectedStatus.overridden}
-                        <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                          {t('h.manual')}
-                        </span>
-                      {/if}
-                      <select data-edit
-                        class="h-9 rounded-full border bg-card px-3 text-xs"
-                        aria-label={t('h.statusFor', { name: selected.name })}
-                        value={selected.statusOverride ?? 'auto'}
-                        disabled={app.busy}
-                        onchange={(event) =>
-                          app.setCategoryStatusOverride(
-                            selected!.id,
-                            (event.currentTarget as HTMLSelectElement).value === 'auto'
-                              ? null
-                              : ((event.currentTarget as HTMLSelectElement)
-                                  .value as CategoryStatus)
-                          )}
-                      >
-                        <option value="auto">{t('h.automatic')}</option>
-                        {#each TASK_STATUS_META.filter((meta) => meta.value !== 'skipped') as meta (meta.value)}
-                          <option value={meta.value}>{t(meta.labelKey)}</option>
-                        {/each}
-                      </select>
-                    </div>
                   {/if}
+                  <h3 class="flex items-center gap-2 font-heading text-lg font-bold leading-tight">
+                    <span class="size-3 shrink-0 rounded-full {colorMetaFor(selected.id).dotClass}" aria-hidden="true"></span>
+                    {#if selected.icon !== null}<span aria-hidden="true">{selected.icon}</span>{/if}
+                    <span class="min-w-0 break-words">{selected.name}</span>
+                  </h3>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                  <Button data-edit variant="outline" size="sm" onclick={() => openCategoryEdit(selected!)}>
-                    <Pencil class="size-4" /> {t('common.edit')}
-                  </Button>
-                  <Button data-edit
-                    variant="outline"
-                    size="sm"
-                    disabled={app.busy}
-                    onclick={() => app.addCategoryToCurrentWeek(selected!.id)}
-                  >
-                    <CalendarPlus class="size-4" /> {t('h.addToWeek')}
-                  </Button>
-                  <Button data-edit variant="outline" size="sm" onclick={() => openCategoryCreate(selected!.id)}>
-                    <FolderPlus class="size-4" /> {t('h.subcategory')}
-                  </Button>
-                  <Button data-edit size="sm" onclick={() => openTopicCreate(selected!.id)}>
-                    <Plus class="size-4" /> {t('common.topic')}
-                  </Button>
-                  {#if app.canDelete}
-                    <Button data-edit
-                      variant="ghost"
-                      size="icon"
-                      class="size-9 text-muted-foreground hover:text-destructive"
-                      aria-label={t('h.deleteCategoryNamed', { name: selected.name })}
-                      onclick={() => deleteCategory(selected!)}
-                    >
-                      <Trash2 class="size-4" />
-                    </Button>
-                  {/if}
-                </div>
+                {#if app.canEditPlan}
+                  <ActionMenu label={t('h.categoryActions', { name: selected.name })} actions={categoryActions(selected)} />
+                {/if}
               </div>
 
-              {#if childCategories.length > 0}
-                <div class="mt-4 border-t pt-3">
-                  <p class="text-xs font-medium text-muted-foreground">
-                    {t('h.subcategories')}
-                  </p>
-                  <div class="mt-2 flex flex-wrap gap-1.5">
-                    {#each childCategories as child (child.id)}
-                      <button
-                        type="button"
-                        class="inline-flex min-h-10 items-center gap-1 rounded-full border bg-card px-3.5 text-sm font-bold hover:bg-muted"
-                        onclick={() => selectCategory(child)}
-                      >
-                        <span
-                          class="size-2 shrink-0 rounded-full {colorMetaFor(child.id).dotClass}"
-                          aria-hidden="true"
-                        ></span>
-                        {#if child.icon !== null}<span aria-hidden="true">{child.icon}</span>{/if}
-                        {child.name}
-                        <ChevronRight class="size-3.5 text-muted-foreground" />
-                      </button>
-                    {/each}
-                  </div>
-                </div>
+              <div class="mt-2 flex flex-wrap items-center gap-2 px-1">
+                <WeightBadge value={selected.importanceWeight} />
+                <TaskStatusBadge status={status.status} />
+                <span class="text-xs text-muted-foreground">
+                  {t('h.progress', { percent: formatPercent(status.completionPercentage), done: status.completedTasks, total: status.totalTasks })}
+                </span>
+                {#if status.overridden}
+                  <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{t('h.manual')}</span>
+                {/if}
+              </div>
+              <Progress value={status.completionPercentage} class="mt-2" />
+
+              {#if app.canEditPlan && offer === 'add'}
+                <Button class="mt-3 h-11 w-full" disabled={app.busy} onclick={() => app.addCategoryToCurrentWeek(selected!.id)}>
+                  <CalendarPlus class="size-4" /> {t('h.addAllToWeek', { n: tasksToSchedule(app.tasksInCategory(selected.id), currentWeekTaskIds).length })}
+                </Button>
+              {:else if offer === 'scheduled'}
+                <p class="mt-3 flex items-center gap-1.5 px-1 text-sm font-medium text-primary">
+                  <Check class="size-4" /> {t('h.allInWeek')}
+                </p>
               {/if}
             </div>
 
-            {#if topics.length > 0}
-              <div class="space-y-3">
-                {#each topics as topic (topic.id)}
-                  <div class="surface p-3">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0">
-                        <div class="flex min-w-0 items-center gap-1.5">
-                          <span
-                            class="size-2.5 shrink-0 rounded-full {colorMetaFor(selected.id).dotClass}"
-                            aria-hidden="true"
-                          ></span>
-                          <h3 class="truncate text-sm font-semibold">{topic.name}</h3>
-                        </div>
-                        <p class="text-xs text-muted-foreground">
-                          {t(taskCount(topic.id) === 1 ? 'h.taskCountOne' : 'h.taskCountMany', { n: taskCount(topic.id) })} ·
-                          {t('h.createdAt', { date: formatTimestamp(topic.createdAt) })}
-                        </p>
-                      </div>
-                      <div class="flex shrink-0 items-center gap-0.5">
-                        <Button data-edit
-                          variant="ghost"
-                          size="icon"
-                          class="size-10"
-                          aria-label={t('h.editTopicNamed', { name: topic.name })}
-                          onclick={() => openTopicEdit(topic)}
-                        >
-                          <Pencil class="size-3.5" />
-                        </Button>
-                        {#if app.canDelete}
-                          <Button data-edit
-                            variant="ghost"
-                            size="icon"
-                            class="size-10 text-muted-foreground hover:text-destructive"
-                            aria-label={t('h.deleteTopicNamed', { name: topic.name })}
-                            onclick={() => deleteTopic(topic)}
-                          >
-                            <Trash2 class="size-3.5" />
-                          </Button>
-                        {/if}
-                      </div>
-                    </div>
+            {#if childCategories.length > 0}
+              <ul class="space-y-2" aria-label={t('h.subcategories')}>
+                {#each childCategories as child (child.id)}
+                  {@render categoryRow(child, false)}
+                {/each}
+              </ul>
+            {/if}
 
-                    {#if visibleTasks(topic.id).length > 0}
-                      <ul class="mt-2 space-y-1">
-                        {#each visibleTasks(topic.id) as task (task.id)}
-                          <li class="flex min-h-12 items-center gap-2 rounded-2xl bg-muted/50 px-2.5 py-1.5">
-                            <span class="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-                              <span
-                                class="size-2 shrink-0 rounded-full {colorMetaFor(topic.categoryId).dotClass}"
-                                aria-hidden="true"
-                              ></span>
-                              {#if task.icon !== null}<span aria-hidden="true">{task.icon}</span>{/if}
-                              <span class="min-w-0">
-                                <span class="block truncate">{task.title}</span>
-                                <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                                  <TaskStatusBadge status={task.status} />
-                                  <span>{t('h.createdAt', { date: formatTimestamp(task.createdAt) })}</span>
-                                  {#if task.doneDate !== null}<span>{t('h.doneAt', { date: formatDate(task.doneDate) })}</span>{/if}
-                                </span>
-                              </span>
-                            </span>
-                            <WeightBadge value={task.taskWeight} />
-                            {#if !currentWeekTaskIds.has(task.id)}
-                              <Button data-edit
-                                variant="ghost"
-                                size="icon"
-                                class="size-10"
-                                aria-label={t('ms.addNamedToWeek', { name: task.title })}
-                                title={t('ms.addToWeek')}
-                                disabled={app.busy}
-                                onclick={() => app.addTaskToCurrentWeek(task.id)}
-                              >
-                                <CalendarPlus class="size-3.5" />
-                              </Button>
-                            {/if}
-                            <Button data-edit
-                              variant="ghost"
-                              size="icon"
-                              class="size-10"
-                              aria-label={t('h.editTaskNamed', { name: task.title })}
-                              onclick={() => openTaskEdit(task)}
-                            >
-                              <Pencil class="size-3.5" />
-                            </Button>
-                            {#if app.canDelete}
-                              <Button data-edit
-                                variant="ghost"
-                                size="icon"
-                                class="size-10 text-muted-foreground hover:text-destructive"
-                                aria-label={t('h.deleteTaskNamed', { name: task.title })}
-                                onclick={() => deleteTask(task)}
-                              >
-                                <Trash2 class="size-3.5" />
-                              </Button>
-                            {/if}
-                          </li>
-                        {/each}
-                      </ul>
-                    {:else}
-                      <p class="mt-2 text-xs text-muted-foreground">
-                        {t(taskCount(topic.id) === 0 ? 'h.noTasks' : 'h.noTaskMatch')}
-                      </p>
-                    {/if}
-
-                    <Button data-edit
-                      variant="ghost"
-                      size="sm"
-                      class="mt-2 w-full justify-start text-muted-foreground"
-                      onclick={() => openTaskCreate(topic.id)}
-                    >
+            {#each topics as topic (topic.id)}
+              {@const tasks = topicTasks(topic.id)}
+              {@const open = isTopicOpen(topic.id)}
+              {@const topicOffer = scheduleState(tasks, currentWeekTaskIds)}
+              <div class="surface-sm px-2 py-1">
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left"
+                    aria-expanded={open}
+                    onclick={() => toggleTopic(topic.id)}
+                  >
+                    <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+                    <span class="min-w-0 flex-1">
+                      <span class="block break-words text-sm font-bold leading-snug">{topic.name}</span>
+                      <span class="block text-xs text-muted-foreground">
+                        {t('h.doneOf', { done: tasks.filter((task) => task.status === 'done').length, total: tasks.length })}
+                      </span>
+                    </span>
+                  </button>
+                  {@render weekControl(topicOffer, t('h.addNamedAllToWeek', { name: topic.name }), () => app.addTopicToCurrentWeek(topic.id))}
+                  {#if app.canEditPlan}
+                    <ActionMenu label={t('h.topicActions', { name: topic.name })} actions={topicActions(topic)} />
+                  {/if}
+                </div>
+                {#if open}
+                  {#if tasks.length === 0}
+                    <p class="px-6 pb-2 text-xs text-muted-foreground">{t('h.noTasks')}</p>
+                  {:else}
+                    <ul class="divide-y border-t pl-6">
+                      {#each tasks as task (task.id)}
+                        <li>{@render taskRow(task, null)}</li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  {#if app.canEditPlan}
+                    <Button variant="ghost" size="sm" class="mb-1 h-11 w-full justify-start pl-6 text-muted-foreground" onclick={() => openTaskCreate(topic.id)}>
                       <Plus class="size-4" /> {t('h.addTask')}
                     </Button>
-                  </div>
-                {/each}
+                  {/if}
+                {/if}
               </div>
-            {:else}
-              <div class="surface-dashed p-6 text-center">
-                <p class="text-sm text-muted-foreground">{t('h.noTopics')}</p>
-                <Button data-edit class="mt-3" size="sm" onclick={() => openTopicCreate(selected!.id)}>
-                  <Plus class="size-4" /> {t('h.addTopic')}
-                </Button>
-              </div>
+            {/each}
+
+            {#if topics.length === 0 && childCategories.length === 0}
+              <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">{t('h.noTopics')}</p>
+            {/if}
+            {#if app.canEditPlan}
+              {@render addButton(t('h.addTopic'), () => openTopicCreate(selected!.id))}
             {/if}
           </div>
-        {:else}
-          <p class="text-sm text-muted-foreground">{t('h.selectCategory')}</p>
         {/if}
       </section>
     </div>
   {/if}
 </div>
+
+{#snippet categoryRow(category: Category, current: boolean)}
+  {@const status = statusFor(category.id)}
+  {@const offer = scheduleState(app.tasksInCategory(category.id), currentWeekTaskIds)}
+  <li class="surface-sm flex items-center gap-1 pr-1 {current ? 'lg:bg-muted' : ''}">
+    <button
+      type="button"
+      class="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
+      onclick={() => selectCategory(category)}
+    >
+      <span class="size-3 shrink-0 rounded-full {colorMetaFor(category.id).dotClass}" aria-hidden="true"></span>
+      <span class="min-w-0 flex-1">
+        <span class="block break-words text-[15px] font-bold leading-snug">
+          {#if category.icon !== null}<span aria-hidden="true">{category.icon}</span>{/if}
+          {category.name}
+        </span>
+        <span class="block text-xs text-muted-foreground">
+          {t('h.doneOf', { done: status.completedTasks, total: status.totalTasks })}
+        </span>
+        <Progress value={status.completionPercentage} class="mt-1.5" />
+      </span>
+    </button>
+    <span class="flex w-16 shrink-0 justify-end">
+      {@render weekControl(offer, t('h.addNamedAllToWeek', { name: category.name }), () => app.addCategoryToCurrentWeek(category.id))}
+    </span>
+    <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  </li>
+{/snippet}
+
+{#snippet weekControl(offer: ScheduleState, label: string, add: () => void)}
+  {#if offer === 'add' && app.canEditPlan}
+    <button
+      type="button"
+      class="grid size-11 shrink-0 place-items-center rounded-full text-primary hover:bg-muted disabled:opacity-40"
+      aria-label={label}
+      title={label}
+      disabled={app.busy}
+      onclick={add}
+    >
+      <CalendarPlus class="size-5" />
+    </button>
+  {:else if offer === 'scheduled'}
+    <span class="shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">{t('h.inWeek')}</span>
+  {/if}
+{/snippet}
+
+{#snippet taskText(task: Task, context: string | null)}
+  <span class="line-clamp-2 break-words text-sm leading-snug {task.status === 'done' ? 'text-muted-foreground line-through' : ''}">
+    {#if task.icon !== null}<span aria-hidden="true">{task.icon}</span>{/if}
+    {task.title}
+  </span>
+  {#if context !== null}
+    <span class="block truncate text-xs text-muted-foreground">{context}</span>
+  {/if}
+  <span class="mt-1 flex flex-wrap items-center gap-1.5">
+    <WeightBadge value={task.taskWeight} />
+    {#if task.status !== 'todo'}<TaskStatusBadge status={task.status} />{/if}
+  </span>
+{/snippet}
+
+{#snippet taskRow(task: Task, context: string | null)}
+  <div class="flex items-center gap-1">
+    {#if app.canEditPlan}
+      <button
+        type="button"
+        class="block min-h-12 min-w-0 flex-1 py-2 text-left"
+        aria-label={t('h.editTaskNamed', { name: task.title })}
+        onclick={() => openTaskEdit(task)}
+      >
+        {@render taskText(task, context)}
+      </button>
+    {:else}
+      <div class="min-h-12 min-w-0 flex-1 py-2">{@render taskText(task, context)}</div>
+    {/if}
+    {@render weekControl(
+      currentWeekTaskIds.has(task.id) ? 'scheduled' : 'add',
+      t('ms.addNamedToWeek', { name: task.title }),
+      () => app.addTaskToCurrentWeek(task.id)
+    )}
+  </div>
+{/snippet}
+
+{#snippet addButton(label: string, onclick: () => void)}
+  <button
+    type="button"
+    class="surface-dashed mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 text-sm font-bold text-muted-foreground hover:text-foreground"
+    {onclick}
+  >
+    <Plus class="size-4" /> {label}
+  </button>
+{/snippet}
 
 <Modal
   bind:open={importDialogOpen}
@@ -900,6 +868,22 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         : null}
     />
     <WeightPicker bind:value={categoryWeight} label={t('cat.importance')} />
+    {#if categoryEditing !== null}
+      <div class="space-y-2">
+        <Label for="category-status">{t('common.status')}</Label>
+        <select
+          id="category-status"
+          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
+          bind:value={categoryStatus}
+        >
+          <option value="auto">{t('h.automatic')}</option>
+          {#each TASK_STATUS_META.filter((meta) => meta.value !== 'skipped') as meta (meta.value)}
+            <option value={meta.value}>{t(meta.labelKey)}</option>
+          {/each}
+        </select>
+      </div>
+      <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(categoryEditing.createdAt) })}</p>
+    {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (categoryDialogOpen = false)}>
         {t('common.cancel')}
@@ -921,6 +905,9 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       <Label for="topic-name">{t('field.name')}</Label>
       <Input id="topic-name" bind:value={topicName} placeholder={t('topic.namePlaceholder')} autofocus />
     </div>
+    {#if topicEditing !== null}
+      <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(topicEditing.createdAt) })}</p>
+    {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (topicDialogOpen = false)}>
         {t('common.cancel')}
@@ -968,9 +955,15 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     {#if taskEditing !== null}
       <p class="text-xs text-muted-foreground">
         {t('h.createdAt', { date: formatTimestamp(taskEditing.createdAt) })} · {t('h.updatedAt', { date: formatTimestamp(taskEditing.updatedAt) })}
+        {#if taskEditing.doneDate !== null} · {t('h.doneAt', { date: formatDate(taskEditing.doneDate) })}{/if}
       </p>
     {/if}
-    <div class="flex justify-end gap-2">
+    <div class="flex flex-wrap justify-end gap-2">
+      {#if taskEditing !== null && app.canDelete}
+        <Button type="button" variant="ghost" class="mr-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onclick={deleteEditedTask}>
+          <Trash2 class="size-4" /> {t('common.delete')}
+        </Button>
+      {/if}
       <Button type="button" variant="outline" onclick={() => (taskDialogOpen = false)}>
         {t('common.cancel')}
       </Button>

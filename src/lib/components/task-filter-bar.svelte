@@ -52,44 +52,15 @@
 
 <div class="surface-sm p-2">
   <div class="flex flex-wrap items-center gap-1.5">
-    <div class="relative min-w-0 flex-1 sm:max-w-xs">
+    <div class="relative w-full min-w-0 sm:max-w-xs sm:flex-1">
       <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         class="h-10 pl-9"
+        autofocus
         aria-label={t('filter.searchTasks')}
         placeholder={t('filter.searchTasks')}
         bind:value={query}
       />
-    </div>
-
-    <div class="flex items-center gap-1">
-      <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label={t('filter.sortTasks')}
-        value={sort}
-        onchange={changeSort}
-      >
-        <option value="created">{t('filter.created')}</option>
-        <option value="updated">{t('filter.updated')}</option>
-        <option value="title">{t('common.title')}</option>
-        <option value="weight">{t('quickAdd.weight')}</option>
-        <option value="status">{t('common.status')}</option>
-        <option value="done">{t('filter.doneDate')}</option>
-      </select>
-      <Button
-        variant="outline"
-        size="icon"
-        class="size-10"
-        aria-label={t(direction === 'asc' ? 'filter.sortAsc' : 'filter.sortDesc')}
-        title={t(direction === 'asc' ? 'filter.asc' : 'filter.desc')}
-        onclick={() => (direction = direction === 'asc' ? 'desc' : 'asc')}
-      >
-        {#if direction === 'asc'}
-          <ArrowUp class="size-4" />
-        {:else}
-          <ArrowDown class="size-4" />
-        {/if}
-      </Button>
     </div>
 
     <Button
@@ -120,6 +91,41 @@
 
   {#if filtersOpen}
     <div class="mt-2 grid gap-3 border-t pt-3 sm:grid-cols-2">
+      <fieldset class="sm:col-span-2">
+        <legend class="px-1 text-xs font-medium text-muted-foreground">{t('filter.sortTasks')}</legend>
+        <div class="mt-1.5">
+          <div class="flex items-center gap-1">
+          <select
+            class="h-10 rounded-xl border bg-card px-2 text-xs"
+            aria-label={t('filter.sortTasks')}
+            value={sort}
+            onchange={changeSort}
+          >
+            <option value="created">{t('filter.created')}</option>
+            <option value="updated">{t('filter.updated')}</option>
+            <option value="title">{t('common.title')}</option>
+            <option value="weight">{t('quickAdd.weight')}</option>
+            <option value="status">{t('common.status')}</option>
+            <option value="done">{t('filter.doneDate')}</option>
+          </select>
+          <Button
+            variant="outline"
+            size="icon"
+            class="size-10"
+            aria-label={t(direction === 'asc' ? 'filter.sortAsc' : 'filter.sortDesc')}
+            title={t(direction === 'asc' ? 'filter.asc' : 'filter.desc')}
+            onclick={() => (direction = direction === 'asc' ? 'desc' : 'asc')}
+          >
+            {#if direction === 'asc'}
+              <ArrowUp class="size-4" />
+            {:else}
+              <ArrowDown class="size-4" />
+            {/if}
+          </Button>
+        </div>
+        </div>
+      </fieldset>
+
       <fieldset>
         <legend class="px-1 text-xs font-medium text-muted-foreground">{t('common.status')}</legend>
         <div class="mt-1.5 flex flex-wrap gap-1.5">
