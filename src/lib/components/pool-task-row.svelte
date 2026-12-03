@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
+  import { t } from '#lib/i18n/index.svelte.js';
   import WeightBadge from '#lib/components/weight-badge.svelte';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
@@ -52,7 +53,7 @@
       class="grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 {done
         ? 'bg-emerald-500 text-white'
         : 'text-muted-foreground hover:bg-muted'}"
-      aria-label={done ? `Mark ${name} as not done` : `Mark ${name} as done`}
+      aria-label={done ? t('row.markNotDone', { name }) : t('row.markDone', { name })}
       aria-pressed={done}
       disabled={!canToggle}
       onclick={toggle}
@@ -67,7 +68,7 @@
     </p>
     <p class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
       <span class="size-2 shrink-0 rounded-full {color.dotClass}" aria-hidden="true"></span>
-      <span class="truncate">{category?.name ?? 'Topic'}</span>
+      <span class="truncate">{category?.name ?? t('common.topic')}</span>
     </p>
   </div>
   <WeightBadge value={task.taskWeight} />

@@ -4,6 +4,7 @@
   import type { Snippet } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
+  import { i18n } from '#lib/i18n/index.svelte.js';
   import LoginScreen from '#lib/components/login-screen.svelte';
   import AppShell from '#lib/components/app-shell.svelte';
   import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
@@ -13,6 +14,7 @@
 
   onMount(() => {
     theme.init();
+    document.documentElement.lang = i18n.locale;
     void app.init();
 
     let lastSync = Date.now();

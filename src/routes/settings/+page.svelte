@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, LOCALES, t, type Locale } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
@@ -105,11 +106,11 @@
     'h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring';
 </script>
 
-<svelte:head><title>Settings · Neurelium</title></svelte:head>
+<svelte:head><title>{t('shell.settings')} · Neurelium</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-5">
   <header>
-    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+    <h1 class="text-2xl font-semibold tracking-tight">{t('shell.settings')}</h1>
     <p class="mt-1 text-sm text-muted-foreground">Workspace, members, and appearance.</p>
   </header>
 
@@ -294,12 +295,25 @@
         <Settings class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Appearance</h2>
-        <p class="text-xs text-muted-foreground">Choose light, dark, or follow your system.</p>
+        <h2 class="text-sm font-semibold">{t('settings.appearance')}</h2>
+        <p class="text-xs text-muted-foreground">{t('settings.appearanceHint')}</p>
       </div>
     </div>
-    <div class="mt-4 max-w-sm">
+    <div class="mt-4 max-w-sm space-y-4">
       <ThemeToggle />
+      <div class="space-y-2">
+        <Label for="language">{t('settings.language')}</Label>
+        <select
+          id="language"
+          class="h-11 w-full rounded-lg border bg-background px-3 text-sm"
+          value={i18n.locale}
+          onchange={(event) => i18n.setLocale((event.currentTarget as HTMLSelectElement).value as Locale)}
+        >
+          {#each LOCALES as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      </div>
     </div>
   </section>
 

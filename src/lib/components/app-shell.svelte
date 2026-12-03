@@ -1,70 +1,46 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
+  import { ui, SHEET_CLASS } from '#lib/state/ui.svelte.js';
+  import { t } from '#lib/i18n/index.svelte.js';
   import NavLinks from './nav-links.svelte';
   import BottomTabs from './bottom-tabs.svelte';
+  import QuickAddSheet from './quick-add-sheet.svelte';
+  import StreakBadge from './streak-badge.svelte';
   import ThemeToggle from './theme-toggle.svelte';
+  import Modal from '#lib/components/ui/modal.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
-  import { LoaderCircle, LogOut, Menu, Plus, RefreshCw, Settings, UserRound, X } from '@lucide/svelte';
+  import {
+    Check,
+    ChevronDown,
+    LoaderCircle,
+    LogOut,
+    Plus,
+    RefreshCw,
+    Settings
+  } from '@lucide/svelte';
 
   let { children }: { children: Snippet } = $props();
-  let menuOpen = $state(false);
-  let isDesktop = $state(false);
-  let menuButton = $state<HTMLButtonElement | null>(null);
-  let asideEl = $state<HTMLElement | null>(null);
   let addingWorkspace = $state(false);
   let workspaceName = $state('');
 
-  onMount(() => {
-    const query = window.matchMedia('(min-width: 768px)');
-    isDesktop = query.matches;
-    const onChange = (event: MediaQueryListEvent) => {
-      isDesktop = event.matches;
-      if (event.matches) menuOpen = false;
-    };
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  });
+  let initials = $derived(
+    (app.user?.name ?? app.user?.email ?? '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('')
+  );
 
-  $effect(() => {
-    if (!menuOpen || isDesktop) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    asideEl?.querySelector<HTMLElement>('[data-close-menu]')?.focus();
-    return () => {
-      document.body.style.overflow = previous;
-      menuButton?.focus();
-    };
-  });
-
-  function closeMenu() {
-    menuOpen = false;
+  async function switchWorkspace(id: string) {
+    ui.workspaceSheetOpen = false;
+    if (id !== app.workspace?.id) await app.selectWorkspace(id);
   }
 
-  function trapFocus(event: KeyboardEvent) {
-    if (!menuOpen || isDesktop || event.key !== 'Tab' || asideEl === null) return;
-    const nodes = asideEl.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    );
-    if (nodes.length === 0) return;
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    if (first === undefined || last === undefined) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  async function switchWorkspace(event: Event) {
-    const value = (event.currentTarget as HTMLSelectElement).value;
-    await app.selectWorkspace(value);
-    closeMenu();
+  async function switchFromSelect(event: Event) {
+    await switchWorkspace((event.currentTarget as HTMLSelectElement).value);
   }
 
   async function addWorkspace(event: SubmitEvent) {
@@ -72,61 +48,76 @@
     await app.createWorkspace(workspaceName);
     workspaceName = '';
     addingWorkspace = false;
-    closeMenu();
-  }
-
-  function handleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') closeMenu();
-    else if (event.key === 'Tab') trapFocus(event);
+    ui.workspaceSheetOpen = false;
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+{#snippet newWorkspace()}
+  {#if addingWorkspace}
+    <form class="flex gap-2" onsubmit={addWorkspace}>
+      <Input
+        bind:value={workspaceName}
+        placeholder={t('shell.workspaceName')}
+        class="h-11"
+        aria-label={t('shell.workspaceName')}
+      />
+      <Button type="submit" size="icon" class="size-11" aria-label={t('shell.createWorkspace')}>
+        <Plus class="size-4" />
+      </Button>
+    </form>
+  {:else}
+    <Button variant="ghost" class="h-11 w-full justify-start" onclick={() => (addingWorkspace = true)}>
+      <Plus class="size-4" />
+      {t('shell.newWorkspace')}
+    </Button>
+  {/if}
+{/snippet}
 
 <div class="min-h-dvh bg-background md:flex">
   <header
-    class="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b bg-background/90 px-3 py-2 backdrop-blur md:hidden"
+    class="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/90 px-3 pb-2 backdrop-blur md:hidden"
     style="padding-top: calc(0.5rem + env(safe-area-inset-top))"
   >
-    <Button
-      bind:ref={menuButton}
-      variant="ghost"
-      size="icon"
-      class="size-11"
-      aria-label="Open menu"
-      aria-expanded={menuOpen}
-      aria-controls="app-sidebar"
-      onclick={() => (menuOpen = true)}
+    <button
+      type="button"
+      class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-left"
+      aria-label={t('shell.switchWorkspace')}
+      onclick={() => (ui.workspaceSheetOpen = true)}
     >
-      <Menu class="size-5" />
-    </Button>
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</p>
-    </div>
-    {#if app.busy}
-      <LoaderCircle class="size-4 animate-spin text-muted-foreground" aria-label="Updating" />
-    {/if}
+      <span
+        class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
+        aria-hidden="true">{(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}</span
+      >
+      <span class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
+      {#if app.busy}
+        <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
+      {:else}
+        <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {/if}
+    </button>
+    <StreakBadge />
+    <a
+      href="/settings"
+      aria-label={t('shell.settings')}
+      class="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"
+    >
+      <Settings class="size-[18px]" />
+    </a>
+    <a
+      href="/account"
+      aria-label={t('shell.account')}
+      class="grid size-10 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+    >
+      {initials}
+    </a>
   </header>
 
-  {#if menuOpen}
-    <div
-      class="fixed inset-0 z-40 bg-black/40 md:hidden"
-      role="presentation"
-      onclick={closeMenu}
-    ></div>
-  {/if}
-
   <aside
-    id="app-sidebar"
-    bind:this={asideEl}
-    inert={!menuOpen && !isDesktop}
-    class="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col overflow-y-auto border-r bg-sidebar px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-sidebar-foreground transition-transform duration-200 md:sticky md:top-0 md:z-0 md:h-dvh md:w-64 md:translate-x-0 {menuOpen
-      ? 'translate-x-0'
-      : '-translate-x-full'}"
-    aria-label="Sidebar"
+    class="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-y-auto border-r bg-sidebar px-4 py-4 text-sidebar-foreground md:flex"
+    aria-label={t('shell.sidebar')}
   >
     <div class="mb-5 flex items-center justify-between gap-2">
-      <a href="/" class="flex items-center gap-2" onclick={closeMenu}>
+      <a href="/" class="flex items-center gap-2">
         <span
           class="grid size-9 place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
           aria-hidden="true">N</span
@@ -134,129 +125,87 @@
         <span class="text-base font-semibold">Neurelium</span>
       </a>
       {#if app.busy}
-        <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Updating" />
+        <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
+      {:else}
+        <StreakBadge />
       {/if}
-      <Button
-        data-close-menu
-        variant="ghost"
-        size="icon"
-        class="size-11 md:hidden"
-        aria-label="Close navigation"
-        onclick={closeMenu}
-      >
-        <X class="size-5" />
-      </Button>
     </div>
 
     <div class="mb-4 space-y-2">
       <label class="text-xs font-medium text-sidebar-foreground/70" for="workspace-select">
-        Workspace
+        {t('shell.workspace')}
       </label>
       <select
         id="workspace-select"
-        class="h-11 w-full rounded-lg border bg-background px-3 text-sm"
+        class="h-10 w-full rounded-lg border bg-background px-3 text-sm"
         value={app.workspace?.id ?? ''}
-        onchange={switchWorkspace}
+        onchange={switchFromSelect}
         disabled={app.busy}
       >
         {#each app.workspaces as workspace (workspace.id)}
           <option value={workspace.id}>{workspace.name}</option>
         {/each}
       </select>
-      {#if addingWorkspace}
-        <form class="flex gap-2" onsubmit={addWorkspace}>
-          <Input
-            bind:value={workspaceName}
-            placeholder="Workspace name"
-            class="h-10"
-            aria-label="New workspace name"
-          />
-          <Button type="submit" size="icon" class="size-10" aria-label="Create workspace">
-            <Plus class="size-4" />
-          </Button>
-        </form>
-      {:else}
-        <Button
-          variant="ghost"
-          class="h-10 w-full justify-start"
-          onclick={() => (addingWorkspace = true)}
-        >
-          <Plus class="size-4" /> New workspace
-        </Button>
-      {/if}
+      {@render newWorkspace()}
     </div>
 
-    <NavLinks onNavigate={closeMenu} />
+    {#if app.canEditPlan}
+      <Button class="mb-3 h-10 w-full justify-start" onclick={() => (ui.quickAddOpen = true)}>
+        <Plus class="size-4" />
+        {t('quickAdd.open')}
+      </Button>
+    {/if}
+
+    <NavLinks />
 
     <div class="mt-auto space-y-3 pt-6">
       <div class="space-y-2">
-        <p class="text-xs font-medium text-sidebar-foreground/70">Theme</p>
+        <p class="text-xs font-medium text-sidebar-foreground/70">{t('shell.theme')}</p>
         <ThemeToggle />
       </div>
       {#if app.user}
-        <div class="rounded-lg border bg-background p-2">
-          <div class="flex items-center gap-2">
-            <a
-              href="/account"
-              onclick={closeMenu}
-              aria-label="Account"
-              class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <UserRound class="size-4" aria-hidden="true" />
-            </a>
-            <div class="min-w-0 flex-1">
-              <a
-                href="/account"
-                onclick={closeMenu}
-                class="flex items-center gap-1.5 text-sm font-medium hover:underline"
-              >
-                <span class="truncate">{app.user.name ?? 'Student'}</span>
-                <span
-                  class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-                >
-                  {app.workspaceRole}
-                </span>
-              </a>
-              <div class="flex items-center gap-1">
-                <a
-                  href="/account"
-                  onclick={closeMenu}
-                  class="min-w-0 flex-1 truncate text-xs text-muted-foreground hover:underline"
-                >
-                  {app.user.email}
-                </a>
-                <a
-                  href="/settings"
-                  onclick={closeMenu}
-                  aria-label="Settings"
-                  class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <Settings class="size-3.5" />
-                </a>
-              </div>
-            </div>
-          </div>
+        <div class="flex items-center gap-2 rounded-lg border bg-background p-2">
+          <a
+            href="/account"
+            aria-label={t('shell.account')}
+            class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          >
+            {initials}
+          </a>
+          <a href="/account" class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium">{app.user.name ?? t('shell.student')}</span>
+            <span class="block truncate text-xs text-muted-foreground">{t(`role.${app.workspaceRole}`)}</span>
+          </a>
+          <a
+            href="/settings"
+            aria-label={t('shell.settings')}
+            class="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Settings class="size-4" />
+          </a>
         </div>
       {/if}
       <div class="grid grid-cols-2 gap-2">
-        <Button variant="outline" class="h-11" onclick={() => app.refresh()} disabled={app.busy}>
-          <RefreshCw class="size-4" /> Refresh
+        <Button variant="outline" class="h-10" onclick={() => app.refresh()} disabled={app.busy}>
+          <RefreshCw class="size-4" />
+          {t('shell.refresh')}
         </Button>
-        <Button variant="ghost" class="h-11" onclick={() => app.signOut()}>
-          <LogOut class="size-4" /> Sign out
+        <Button variant="ghost" class="h-10" onclick={() => app.signOut()}>
+          <LogOut class="size-4" />
+          {t('shell.signOut')}
         </Button>
       </div>
     </div>
   </aside>
 
-  <main class="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-10">
-    <div class="mx-auto w-full max-w-6xl px-3 py-4 sm:px-6 md:py-8">
+  <main class="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10">
+    <div class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 md:py-8">
       {#if app.workspaceRole === 'viewer'}
         <div
           class="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
           role="status"
         >
-          You have view-only access to this workspace.
+          {t('shell.viewOnly')}
         </div>
       {/if}
       {#if app.error}
@@ -270,7 +219,7 @@
             class="min-h-10 shrink-0 rounded-md px-2 text-xs font-medium underline-offset-2 hover:underline"
             onclick={() => app.clearError()}
           >
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       {/if}
@@ -278,9 +227,9 @@
       {#if app.workspace === null}
         <div class="grid min-h-[50dvh] place-items-center text-center">
           <div>
-            <p class="text-sm text-muted-foreground">Preparing your workspace…</p>
+            <p class="text-sm text-muted-foreground">{t('shell.preparing')}</p>
             {#if app.error}
-              <Button class="mt-4" onclick={() => app.refresh()}>Retry</Button>
+              <Button class="mt-4" onclick={() => app.refresh()}>{t('common.retry')}</Button>
             {/if}
           </div>
         </div>
@@ -293,3 +242,48 @@
   </main>
   <BottomTabs />
 </div>
+
+<Modal
+  bind:open={ui.workspaceSheetOpen}
+  title={t('shell.workspaces')}
+  description={t('shell.workspacesHint')}
+  class={SHEET_CLASS}
+>
+  <div class="mt-4 space-y-1">
+    {#each app.workspaces as workspace (workspace.id)}
+      <button
+        type="button"
+        class="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted"
+        onclick={() => switchWorkspace(workspace.id)}
+      >
+        <span
+          class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          aria-hidden="true">{workspace.name.charAt(0).toUpperCase()}</span
+        >
+        <span class="min-w-0 flex-1 truncate font-medium">{workspace.name}</span>
+        {#if workspace.id === app.workspace?.id}
+          <Check class="size-4 text-primary" aria-label={t('shell.current')} />
+        {/if}
+      </button>
+    {/each}
+  </div>
+  <div class="mt-2 border-t pt-2">
+    {@render newWorkspace()}
+  </div>
+  <div class="mt-3 grid grid-cols-2 gap-2 border-t pt-3">
+    <Button variant="outline" class="h-11" onclick={() => app.refresh()} disabled={app.busy}>
+      <RefreshCw class="size-4" />
+      {t('shell.refresh')}
+    </Button>
+    <Button variant="ghost" class="h-11" onclick={() => app.signOut()}>
+      <LogOut class="size-4" />
+      {t('shell.signOut')}
+    </Button>
+  </div>
+  <div class="mt-3 space-y-2 border-t pt-3">
+    <p class="text-xs font-medium text-muted-foreground">{t('shell.theme')}</p>
+    <ThemeToggle />
+  </div>
+</Modal>
+
+<QuickAddSheet />

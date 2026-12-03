@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 
 export function load() {
-  redirect(307, '/plan?tab=hierarchy');
+  redirect(307, '/tasks?tab=hierarchy');
 }

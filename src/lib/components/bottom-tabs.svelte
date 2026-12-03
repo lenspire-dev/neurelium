@@ -1,11 +1,18 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { CalendarDays, ListTree, Sun } from '@lucide/svelte';
+  import { app } from '#lib/state/app.svelte.js';
+  import { ui } from '#lib/state/ui.svelte.js';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.js';
+  import { ChartColumn, ListTree, MessageCircle, Plus, Sun } from '@lucide/svelte';
 
-  const tabs = [
-    { href: '/', label: 'Today', icon: Sun },
-    { href: '/week', label: 'Week', icon: CalendarDays },
-    { href: '/plan', label: 'Plan', icon: ListTree }
+  type Tab = { href: string; key: MessageKey; icon: typeof Sun };
+  const left: Tab[] = [
+    { href: '/', key: 'nav.plan', icon: Sun },
+    { href: '/tasks', key: 'nav.tasks', icon: ListTree }
+  ];
+  const right: Tab[] = [
+    { href: '/turtle', key: 'nav.turtle', icon: MessageCircle },
+    { href: '/dashboard', key: 'nav.dashboard', icon: ChartColumn }
   ];
 
   function isActive(href: string): boolean {
@@ -13,22 +20,37 @@
   }
 </script>
 
+{#snippet tab(item: Tab)}
+  <a
+    href={item.href}
+    aria-current={isActive(item.href) ? 'page' : undefined}
+    class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium {isActive(item.href)
+      ? 'text-primary'
+      : 'text-muted-foreground'}"
+  >
+    <item.icon class="size-5" aria-hidden="true" />
+    {t(item.key)}
+  </a>
+{/snippet}
+
 <nav
   class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-  aria-label="Main"
+  aria-label={t('nav.main')}
 >
-  <div class="mx-auto grid max-w-md grid-cols-3">
-    {#each tabs as tab (tab.href)}
-      <a
-        href={tab.href}
-        aria-current={isActive(tab.href) ? 'page' : undefined}
-        class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium {isActive(tab.href)
-          ? 'text-primary'
-          : 'text-muted-foreground'}"
-      >
-        <tab.icon class="size-5" aria-hidden="true" />
-        {tab.label}
-      </a>
-    {/each}
+  <div class="mx-auto grid max-w-md grid-cols-5 items-end">
+    {#each left as item (item.href)}{@render tab(item)}{/each}
+    <div class="flex justify-center">
+      {#if app.canEditPlan}
+        <button
+          type="button"
+          class="-mt-5 mb-2 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-transform active:scale-95"
+          aria-label={t('quickAdd.open')}
+          onclick={() => (ui.quickAddOpen = true)}
+        >
+          <Plus class="size-6" />
+        </button>
+      {/if}
+    </div>
+    {#each right as item (item.href)}{@render tab(item)}{/each}
   </div>
 </nav>

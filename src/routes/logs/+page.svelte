@@ -218,7 +218,7 @@
             : 'Clear the search or choose a different topic.'}
         </p>
         {#if app.activityLogs.length === 0}
-          <a href="/week" class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
+          <a href="/tasks" class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
             Plan this week
           </a>
         {/if}

@@ -1,4 +1,5 @@
 import type {
+  RecommendationReason,
   RecommendationResult,
   StudyRecommendation,
 } from '../models/analytics';
@@ -136,6 +137,15 @@ export function recommendStudyTasks(
     topic: topicById.get(task.topicId) as Topic,
     category: candidate.category,
     score,
+    reason: reasonFor({
+      category: candidate.category,
+      completedWeight: candidate.completedWeight,
+      remainingWeight: candidate.remainingWeight,
+      focus,
+      totalCompletedWeight,
+      totalImportance: averageImportance,
+      candidateCount: candidates.length
+    }),
     explanation: explain({
       category: candidate.category,
       completedWeight: candidate.completedWeight,
@@ -222,6 +232,34 @@ function explain(input: {
   }
 
   return `Suggested because ${input.category.name} has ${importance} importance and ${formatNumber(input.remainingWeight)} weight remaining this week (${formatNumber(input.completedWeight)} completed).`;
+}
+
+function reasonFor(input: {
+  category: Category;
+  completedWeight: number;
+  remainingWeight: number;
+  focus: Focus | null;
+  totalCompletedWeight: number;
+  totalImportance: number;
+  candidateCount: number;
+}): RecommendationReason {
+  const importance = importanceLabel(
+    input.category.importanceWeight,
+    input.totalImportance,
+    input.candidateCount
+  );
+  const rebalance =
+    input.totalCompletedWeight > 0 &&
+    input.focus !== null &&
+    input.completedWeight < input.focus.completedWeight;
+  return {
+    kind: rebalance ? 'rebalance' : input.totalCompletedWeight === 0 ? 'fresh-week' : 'remaining',
+    importance,
+    completedWeight: input.completedWeight,
+    remainingWeight: input.remainingWeight,
+    focusCategoryName: rebalance ? (input.focus?.category.name ?? null) : null,
+    focusWeight: rebalance ? (input.focus?.completedWeight ?? 0) : 0
+  };
 }
 
 function importanceLabel(

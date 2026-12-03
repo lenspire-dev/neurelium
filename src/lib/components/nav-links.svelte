@@ -1,13 +1,15 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { CalendarDays, ListTree, Sun } from '@lucide/svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.js';
+  import { ChartColumn, ListTree, MessageCircle, Sun } from '@lucide/svelte';
 
   let { onNavigate }: { onNavigate?: () => void } = $props();
 
-  const links = [
-    { href: '/', label: 'Today', icon: Sun },
-    { href: '/week', label: 'Week', icon: CalendarDays },
-    { href: '/plan', label: 'Plan', icon: ListTree }
+  const links: { href: string; key: MessageKey; icon: typeof Sun }[] = [
+    { href: '/', key: 'nav.plan', icon: Sun },
+    { href: '/tasks', key: 'nav.tasks', icon: ListTree },
+    { href: '/turtle', key: 'nav.turtle', icon: MessageCircle },
+    { href: '/dashboard', key: 'nav.dashboard', icon: ChartColumn }
   ];
 
   function isActive(href: string): boolean {
@@ -15,20 +17,18 @@
   }
 </script>
 
-<nav class="flex flex-col gap-1" aria-label="Main">
+<nav class="space-y-1" aria-label={t('nav.main')}>
   {#each links as link (link.href)}
     <a
       href={link.href}
-      onclick={onNavigate}
+      onclick={() => onNavigate?.()}
       aria-current={isActive(link.href) ? 'page' : undefined}
-      class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors {isActive(
-        link.href
-      )
-        ? 'bg-primary text-primary-foreground'
-        : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+      class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors {isActive(link.href)
+        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+        : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60'}"
     >
       <link.icon class="size-4" aria-hidden="true" />
-      {link.label}
+      {t(link.key)}
     </a>
   {/each}
 </nav>

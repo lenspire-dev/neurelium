@@ -48,6 +48,18 @@ export interface StudyRecommendation {
   readonly score: number;
   /** Human-readable reason, shown in the UI to keep the algorithm transparent. */
   readonly explanation: string;
+  /** The same reason as data, so the UI can phrase it in any language. */
+  readonly reason: RecommendationReason;
+}
+
+export interface RecommendationReason {
+  readonly kind: 'rebalance' | 'fresh-week' | 'remaining';
+  readonly importance: 'high' | 'moderate' | 'low';
+  readonly completedWeight: number;
+  readonly remainingWeight: number;
+  /** The category that received most focus this week (`rebalance` only). */
+  readonly focusCategoryName: string | null;
+  readonly focusWeight: number;
 }
 
 export interface RecommendationResult {

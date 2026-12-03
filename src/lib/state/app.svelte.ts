@@ -14,11 +14,21 @@ import {
 } from '$app/env/public';
 import {
   addDays,
+  daysBetween,
   endOfWeek,
   isWithinDateRange,
+  nextWeekStart,
+  previousWeekStart,
   startOfWeek,
   toIsoDate
 } from '#lib/domain/algorithms/week.js';
+import {
+  computeStreak,
+  weekDayResults,
+  type DayResult,
+  type StreakSummary
+} from '#lib/domain/algorithms/streak.js';
+import { buildMilestoneViews, type MilestoneView } from '#lib/presentation/milestones.js';
 import { calculateMilestoneProgress } from '#lib/domain/algorithms/milestone-progress.js';
 import { categoryDescendantIds } from '#lib/presentation/tree.js';
 import type { ImportCategory } from '#lib/presentation/json-import.js';
@@ -77,6 +87,7 @@ import {
   removeRepeatedCompletion,
   removeWeeklyPoolEntry,
   repeatTaskCompletion,
+  rolloverWeek,
   setTaskStatus as setTaskStatusUseCase,
   setActivityLogNote,
   setWeeklyEntryStatus,
@@ -127,6 +138,9 @@ export class AppStore {
   activityLogs = $state<readonly ActivityLog[]>([]);
   activityEvents = $state<readonly ActivityEvent[]>([]);
   weekEntries = $state<readonly WeeklyPoolEntry[]>([]);
+  /** Pool entries of every week; the selected week is kept in `weekEntries`. */
+  allEntries = $state<readonly WeeklyPoolEntry[]>([]);
+  dismissedWeekCloses = $state<readonly string[]>(readDismissedWeekCloses());
   recommendation = $state<RecommendationResult>(EMPTY_RECOMMENDATION);
   weekStart = $state<WeekStart>(startOfWeek(toIsoDate(new Date())));
   today = $state<IsoDate>(toIsoDate(new Date()));
@@ -715,6 +729,159 @@ export class AppStore {
     );
   }
 
+  /** Every pool entry, with the selected week's entries taken from `weekEntries`. */
+  private mergedEntries(): readonly WeeklyPoolEntry[] {
+    return [
+      ...this.allEntries.filter((entry) => entry.weekStart !== this.weekStart),
+      ...this.weekEntries
+    ];
+  }
+
+  private firstDoneDates(): Map<string, IsoDate> {
+    const dates = new Map<string, IsoDate>();
+    for (const log of this.activityLogs) {
+      if (log.entryId === null) continue;
+      const known = dates.get(log.entryId);
+      if (known === undefined || log.completedDate < known) dates.set(log.entryId, log.completedDate);
+    }
+    return dates;
+  }
+
+  /** Day outcomes from `weeks` weeks ago up to today, oldest first. */
+  dayResults(weeks = 26): DayResult[] {
+    const entries = this.mergedEntries();
+    const firstDone = this.firstDoneDates();
+    const taskWeight = new Map(this.tasks.map((task) => [task.id, task.taskWeight]));
+    const daily = normalizeDailyTargetPercent(this.workspace?.dailyTargetPercent);
+    const thisWeek = startOfWeek(this.today);
+    let week = thisWeek;
+    for (let index = 1; index < weeks; index += 1) week = previousWeekStart(week);
+    const results: DayResult[] = [];
+    for (; week <= thisWeek; week = nextWeekStart(week)) {
+      const weekEntries = entries.filter((entry) => entry.weekStart === week);
+      results.push(
+        ...weekDayResults({
+          weekStart: week,
+          today: this.today,
+          dailyTargetPercent: daily,
+          entries: weekEntries.map((entry) => ({
+            weight: taskWeight.get(entry.taskId) ?? 0,
+            firstDoneDate:
+              entry.status === 'done'
+                ? (firstDone.get(entry.id) ?? entry.completedDate ?? null)
+                : null
+          }))
+        })
+      );
+    }
+    return results;
+  }
+
+  get streak(): StreakSummary {
+    return computeStreak(this.dayResults());
+  }
+
+  /** Completion logs of a single day, newest first. */
+  logsOnDate(date: IsoDate): readonly ActivityLog[] {
+    return this.activityLogs
+      .filter((log) => log.completedDate === date)
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /** Milestones behind pace, most urgent first. */
+  get urgentMilestones(): readonly MilestoneView[] {
+    return buildMilestoneViews(this.milestones, this.milestoneProgress, {
+      today: this.today,
+      categories: this.categories,
+      topics: this.topics,
+      tasks: this.tasks,
+      activityLogs: this.activityLogs
+    })
+      .filter((view) => view.status === 'behind')
+      .slice()
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+  }
+
+  /**
+   * The week waiting to be closed: last week while it still has open entries,
+   * or the current week on its last day.
+   */
+  get weekClose(): WeekCloseSummary | null {
+    const thisWeek = startOfWeek(this.today);
+    const lastWeek = previousWeekStart(thisWeek);
+    const candidates: WeekStart[] = [lastWeek];
+    if (daysBetween(thisWeek, this.today) === 6) candidates.push(thisWeek);
+    for (const weekStart of candidates) {
+      if (this.dismissedWeekCloses.includes(weekStart)) continue;
+      const summary = this.weekSummary(weekStart);
+      if (summary.plannedWeight === 0) continue;
+      if (weekStart === lastWeek && summary.openEntries.length === 0) continue;
+      return summary;
+    }
+    return null;
+  }
+
+  weekSummary(weekStart: WeekStart): WeekCloseSummary {
+    const entries = this.mergedEntries().filter((entry) => entry.weekStart === weekStart);
+    const taskById = new Map(this.tasks.map((task) => [task.id, task]));
+    const items = entries.flatMap((entry) => {
+      const task = taskById.get(entry.taskId);
+      return task === undefined ? [] : [{ entry, task }];
+    });
+    const { plannedWeight, doneWeight } = weekWeights(items);
+    const end = endOfWeek(weekStart);
+    const logs = this.activityLogs.filter((log) => isWithinDateRange(log.completedDate, weekStart, end));
+    const byCategory = new Map<string, number>();
+    for (const log of logs) {
+      if (log.categoryName === null) continue;
+      byCategory.set(log.categoryName, (byCategory.get(log.categoryName) ?? 0) + 1);
+    }
+    const topCategory =
+      [...byCategory.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const lastDay = this.dayResults(8).filter(
+      (day) => day.date >= weekStart && day.date <= end && day.outcome !== 'skip'
+    );
+    return {
+      weekStart,
+      plannedWeight,
+      doneWeight,
+      progressPercent: plannedWeight === 0 ? 0 : Math.round((doneWeight / plannedWeight) * 100),
+      daysMet: lastDay.filter((day) => day.outcome === 'met').length,
+      daysCounted: lastDay.length,
+      topCategory,
+      notes: logs.filter((log) => log.note !== null).length,
+      openEntries: items
+        .filter((item) => item.entry.status !== 'done' && item.entry.status !== 'skipped')
+        .map((item) => item.task)
+    };
+  }
+
+  dismissWeekClose(weekStart: WeekStart): void {
+    this.dismissedWeekCloses = [...this.dismissedWeekCloses, weekStart].slice(-12);
+    writeDismissedWeekCloses(this.dismissedWeekCloses);
+  }
+
+  /** Moves the open entries of `fromWeekStart` into the following (or current) week. */
+  async closeWeek(fromWeekStart: WeekStart): Promise<void> {
+    const thisWeek = startOfWeek(this.today);
+    const toWeekStart = fromWeekStart < thisWeek ? thisWeek : nextWeekStart(fromWeekStart);
+    await this.persist(async (infra, workspaceId) => {
+      await rolloverWeek(
+        {
+          weeklyPool: infra.weeklyPool,
+          tasks: infra.tasks,
+          activityLogs: infra.activityLogs,
+          clock: infra.clock,
+          ids: infra.ids
+        },
+        { workspaceId, fromWeekStart, toWeekStart }
+      );
+    });
+    this.dismissWeekClose(fromWeekStart);
+    await this.refresh();
+  }
+
   /** Latest completion log of a weekly entry, if any. */
   latestEntryLog(entryId: string): ActivityLog | undefined {
     return this.activityLogs
@@ -1041,7 +1208,8 @@ export class AppStore {
     icon: string | null = null,
     status: TaskStatus = 'todo',
     doneDate: string | null = null
-  ): Promise<void> {
+  ): Promise<string | null> {
+    let createdId: string | null = null;
     await this.persist(async (infra, workspaceId) => {
       let task = await createTask(
         {
@@ -1060,9 +1228,11 @@ export class AppStore {
         );
       }
       this.tasks = this.upsert(this.tasks, task);
+      createdId = task.id;
       this.recomputeDerived();
       await this.recordTaskEvent(task, 'created');
     });
+    return createdId;
   }
 
   async removeCategory(categoryId: string): Promise<void> {
@@ -1509,7 +1679,7 @@ export class AppStore {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) return;
     this.today = toIsoDate(infra.clock.now());
-    const [categories, topics, tasks, milestones, activityLogs, activityEvents, members] =
+    const [categories, topics, tasks, milestones, activityLogs, activityEvents, members, allEntries] =
       await Promise.all([
         infra.categories.listByWorkspace(workspaceId),
         infra.topics.listByWorkspace(workspaceId),
@@ -1517,7 +1687,8 @@ export class AppStore {
         infra.milestones.listByWorkspace(workspaceId),
         infra.activityLogs.listByWorkspace(workspaceId),
         this.loadActivityEvents(workspaceId),
-        this.loadMembersForRole()
+        this.loadMembersForRole(),
+        infra.weeklyPool.listByWorkspace(workspaceId)
       ]);
     if (token !== this.loadToken) return;
 
@@ -1528,6 +1699,7 @@ export class AppStore {
     this.activityLogs = activityLogs;
     this.activityEvents = activityEvents;
     this.members = members;
+    this.allEntries = allEntries;
     this.startRealtime();
     await this.loadWeek(token);
   }
@@ -1697,6 +1869,38 @@ export class AppStore {
 
 function messageFor(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
+}
+
+export interface WeekCloseSummary {
+  readonly weekStart: WeekStart;
+  readonly plannedWeight: number;
+  readonly doneWeight: number;
+  readonly progressPercent: number;
+  readonly daysMet: number;
+  readonly daysCounted: number;
+  readonly topCategory: string | null;
+  readonly notes: number;
+  readonly openEntries: readonly Task[];
+}
+
+const WEEK_CLOSE_KEY = 'neurelium.dismissedWeekCloses';
+
+function readDismissedWeekCloses(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(WEEK_CLOSE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissedWeekCloses(weeks: readonly string[]): void {
+  try {
+    globalThis.localStorage?.setItem(WEEK_CLOSE_KEY, JSON.stringify(weeks));
+  } catch {
+    // Storage can be unavailable (private mode); the card simply shows again.
+  }
 }
 
 export const app = new AppStore();

@@ -1,0 +1,83 @@
+import { describe, expect, test } from 'bun:test';
+import { computeStreak, weekDayResults, type DayResult } from './streak';
+
+const week = '2026-11-30';
+
+describe('weekDayResults', () => {
+  test('uses cumulative targets and first completion dates', () => {
+    const days = weekDayResults({
+      weekStart: week,
+      today: '2026-12-02',
+      dailyTargetPercent: 15,
+      entries: [
+        { weight: 3, firstDoneDate: '2026-11-30' },
+        { weight: 3, firstDoneDate: '2026-12-02' },
+        { weight: 4, firstDoneDate: null }
+      ]
+    });
+    expect(days.map((day) => day.outcome)).toEqual(['met', 'met', 'met']);
+    expect(days.map((day) => day.progressPercent)).toEqual([30, 30, 60]);
+    expect(days.map((day) => day.targetPercent)).toEqual([15, 30, 45]);
+  });
+
+  test('a past day below target is missed, today below target is pending', () => {
+    const days = weekDayResults({
+      weekStart: week,
+      today: '2026-12-01',
+      dailyTargetPercent: 50,
+      entries: [{ weight: 10, firstDoneDate: null }]
+    });
+    expect(days.map((day) => day.outcome)).toEqual(['missed', 'pending']);
+  });
+
+  test('an empty pool yields skip days', () => {
+    const days = weekDayResults({
+      weekStart: week,
+      today: '2026-12-06',
+      dailyTargetPercent: 15,
+      entries: []
+    });
+    expect(days).toHaveLength(7);
+    expect(days.every((day) => day.outcome === 'skip')).toBe(true);
+  });
+
+  test('stops at today', () => {
+    expect(
+      weekDayResults({ weekStart: week, today: '2026-11-29', dailyTargetPercent: 15, entries: [] })
+    ).toHaveLength(0);
+  });
+});
+
+function days(...outcomes: DayResult['outcome'][]): DayResult[] {
+  return outcomes.map((outcome, index) => ({
+    date: `2026-12-${String(index + 1).padStart(2, '0')}`,
+    outcome,
+    progressPercent: 0,
+    targetPercent: 0
+  }));
+}
+
+describe('computeStreak', () => {
+  test('counts met days back from the latest', () => {
+    expect(computeStreak(days('missed', 'met', 'met', 'met'))).toEqual({ current: 3, longest: 3 });
+  });
+
+  test('pending today does not break the streak', () => {
+    expect(computeStreak(days('met', 'met', 'pending'))).toEqual({ current: 2, longest: 2 });
+  });
+
+  test('skip days are ignored', () => {
+    expect(computeStreak(days('met', 'skip', 'skip', 'met'))).toEqual({ current: 2, longest: 2 });
+  });
+
+  test('a missed day resets the current streak but keeps the longest', () => {
+    expect(computeStreak(days('met', 'met', 'met', 'missed', 'met'))).toEqual({
+      current: 1,
+      longest: 3
+    });
+  });
+
+  test('no days gives zero', () => {
+    expect(computeStreak([])).toEqual({ current: 0, longest: 0 });
+  });
+});
