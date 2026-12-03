@@ -34,45 +34,45 @@
 <div class="space-y-4">
   <h1 class="text-3xl font-bold tracking-tight">{t('nav.dashboard')}</h1>
 
-  <section class="grid grid-cols-2 gap-3">
-    <div class="surface p-4">
-      <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Flame class="size-3.5 text-shell" aria-hidden="true" />{t('streak.current')}
-      </p>
-      <p class="mt-1 text-3xl font-semibold tabular-nums">{streak.current}</p>
-      <p class="text-xs text-muted-foreground">{t('streak.days', { n: streak.current })}</p>
-    </div>
-    <div class="surface p-4">
-      <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Trophy class="size-3.5 text-primary" aria-hidden="true" />{t('streak.longest')}
-      </p>
-      <p class="mt-1 text-3xl font-semibold tabular-nums">{streak.longest}</p>
-      <p class="text-xs text-muted-foreground">{t('streak.days', { n: streak.longest })}</p>
-    </div>
-  </section>
-
-  <section class="surface p-4" aria-labelledby="streak-title">
-    <h2 id="streak-title" class="mb-3 text-sm font-semibold">{t('streak.calendar')}</h2>
-    <StreakCalendar />
-  </section>
-
-  <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>
-    <WeekShell size={96} />
-    <div class="text-sm">
-      <p class="font-heading text-2xl font-bold tabular-nums">{Math.round(progress)}%</p>
-      {#if pace !== null}
-        <p class="text-muted-foreground">
-          {t('plan.target', { n: pace.targetPercent })} ·
-          {pace.status === 'on-track' ? t('pace.onTrack') : t('pace.behind', { n: pace.gapPercent })}
+  <div class="grid gap-4 lg:grid-cols-2">
+    <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>
+      <WeekShell size={96} />
+      <div class="min-w-0 text-sm">
+        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{Math.round(progress)}%</p>
+        {#if pace !== null}
+          <p class="mt-1 font-bold">
+            {pace.status === 'on-track' ? t('pace.onTrack') : t('pace.behind', { n: pace.gapPercent })}
+          </p>
+          <p class="text-muted-foreground">{t('plan.target', { n: pace.targetPercent })}</p>
+        {/if}
+        <p class="text-xs text-muted-foreground">
+          {t('dashboard.dailyTarget', { n: app.workspace?.dailyTargetPercent ?? 15 })}
         </p>
-      {/if}
-      <p class="text-xs text-muted-foreground">
-        {t('dashboard.dailyTarget', { n: app.workspace?.dailyTargetPercent ?? 15 })}
-      </p>
-    </div>
-  </section>
+      </div>
+    </section>
 
-  <section class="grid gap-4 lg:grid-cols-2">
+    <section class="grid grid-cols-2 items-center divide-x surface p-4">
+      <div class="pr-4">
+        <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Flame class="size-3.5 text-shell" aria-hidden="true" />{t('streak.current')}
+        </p>
+        <p class="mt-1 font-heading text-2xl font-bold tabular-nums">{t('streak.days', { n: streak.current })}</p>
+      </div>
+      <div class="pl-4">
+        <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Trophy class="size-3.5 text-primary" aria-hidden="true" />{t('streak.longest')}
+        </p>
+        <p class="mt-1 font-heading text-2xl font-bold tabular-nums">{t('streak.days', { n: streak.longest })}</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <section class="surface p-4" aria-labelledby="streak-title">
+      <h2 id="streak-title" class="mb-3 text-sm font-semibold">{t('streak.calendar')}</h2>
+      <StreakCalendar />
+    </section>
+
     <div class="surface p-4">
       <h2 class="text-sm font-semibold">{t('dashboard.daily')}</h2>
       <div
@@ -94,42 +94,42 @@
         {#each daily as day (day.date)}<span>{i18n.date(day.date, { weekday: 'short' })}</span>{/each}
       </div>
     </div>
+  </div>
 
-    <div class="surface p-4">
-      <h2 class="text-sm font-semibold">{t('dashboard.balance')}</h2>
-      {#if balances.length > 0}
-        <div class="mt-4 space-y-3">
-          {#each balances as item (item.category.id)}
-            {@const percent = item.plannedWeight === 0 ? 0 : Math.round((item.completedWeight / item.plannedWeight) * 100)}
-            {@const key = colors.get(item.category.id)}
-            <div>
-              <div class="flex items-baseline justify-between gap-2 text-xs">
-                <span class="flex min-w-0 items-center gap-1 font-medium">
-                  {#if item.category.icon !== null}<span aria-hidden="true">{item.category.icon}</span>{/if}
-                  <span class="truncate">{item.category.name}</span>
-                </span>
-                <span class="shrink-0 tabular-nums text-muted-foreground">
-                  {item.completedWeight} / {item.plannedWeight}
-                </span>
-              </div>
-              <div
-                class="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"
-                role="img"
-                aria-label={t('dashboard.balanceItem', { name: item.category.name, n: percent })}
-              >
-                <div
-                  class="h-full rounded-full {(key === undefined ? CATEGORY_COLOR_META.amber : CATEGORY_COLOR_META[key]).barClass}"
-                  style:width={`${percent}%`}
-                ></div>
-              </div>
+  <div class="surface p-4">
+    <h2 class="text-sm font-semibold">{t('dashboard.balance')}</h2>
+    {#if balances.length > 0}
+      <div class="mt-4 space-y-3">
+        {#each balances as item (item.category.id)}
+          {@const percent = item.plannedWeight === 0 ? 0 : Math.round((item.completedWeight / item.plannedWeight) * 100)}
+          {@const key = colors.get(item.category.id)}
+          <div>
+            <div class="flex items-baseline justify-between gap-2 text-xs">
+              <span class="flex min-w-0 items-center gap-1 font-medium">
+                {#if item.category.icon !== null}<span aria-hidden="true">{item.category.icon}</span>{/if}
+                <span class="truncate">{item.category.name}</span>
+              </span>
+              <span class="shrink-0 tabular-nums text-muted-foreground">
+                {item.completedWeight} / {item.plannedWeight}
+              </span>
             </div>
-          {/each}
-        </div>
-      {:else}
-        <p class="mt-4 text-sm text-muted-foreground">{t('dashboard.balanceEmpty')}</p>
-      {/if}
-    </div>
-  </section>
+            <div
+              class="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"
+              role="img"
+              aria-label={t('dashboard.balanceItem', { name: item.category.name, n: percent })}
+            >
+              <div
+                class="h-full rounded-full {(key === undefined ? CATEGORY_COLOR_META.amber : CATEGORY_COLOR_META[key]).barClass}"
+                style:width={`${percent}%`}
+              ></div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="mt-4 text-sm text-muted-foreground">{t('dashboard.balanceEmpty')}</p>
+    {/if}
+  </div>
 
   <a
     href="/logs"

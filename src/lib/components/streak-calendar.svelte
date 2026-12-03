@@ -1,52 +1,54 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
-  import { addDays, previousWeekStart, startOfWeek } from '#lib/domain/algorithms/week.js';
-  import type { DayOutcome } from '#lib/domain/algorithms/streak.js';
+  import { calendarWeeks, type CalendarOutcome } from '#lib/presentation/streak-calendar.js';
 
   const WEEKS = 8;
 
-  let weeks = $derived.by(() => {
-    const outcomes = new Map(app.dayResults(WEEKS).map((day) => [day.date, day.outcome]));
-    let start = startOfWeek(app.today);
-    for (let index = 1; index < WEEKS; index += 1) start = previousWeekStart(start);
-    return Array.from({ length: WEEKS }, (_, week) => {
-      const weekStart = addDays(start, week * 7);
-      return Array.from({ length: 7 }, (_, day) => {
-        const date = addDays(weekStart, day);
-        return { date, outcome: (outcomes.get(date) ?? 'future') as DayOutcome | 'future' };
-      });
-    });
-  });
+  let weeks = $derived(calendarWeeks(app.today, app.dayResults(WEEKS), WEEKS));
+  // Any Monday-first week names the rows.
+  let weekdays = $derived(weeks[0]?.days.map((day) => day.date) ?? []);
 
-  const tone: Record<DayOutcome | 'future', string> = {
+  const tone: Record<CalendarOutcome, string> = {
     met: 'bg-moss',
     missed: 'bg-primary/25',
     pending: 'bg-shell/50',
     skip: 'bg-muted',
-    future: 'bg-transparent border border-dashed border-border'
+    future: 'border border-dashed border-border'
   };
+  const LEGEND: readonly CalendarOutcome[] = ['met', 'missed', 'pending', 'skip'];
 </script>
 
-<div class="space-y-2">
-  <div class="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-1 text-[10px] text-muted-foreground">
-    <span></span>
-    {#each weeks[0] ?? [] as day (day.date)}
-      <span class="text-center">{i18n.date(day.date, { weekday: 'narrow' })}</span>
-    {/each}
-    {#each weeks as week (week[0]?.date)}
-      <span class="pr-1 text-right tabular-nums">{i18n.date(week[0]?.date ?? app.today, { day: 'numeric', month: 'short' })}</span>
-      {#each week as day (day.date)}
-        <span
-          class="aspect-square rounded-[5px] {tone[day.outcome]}"
-          title={`${i18n.date(day.date, { day: 'numeric', month: 'long' })}: ${t(`streak.outcome.${day.outcome}`)}`}
-        ></span>
+<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+  <div class="flex gap-1 text-[11px] text-muted-foreground">
+    <div class="flex flex-col gap-1 pr-1" aria-hidden="true">
+      <span class="h-4"></span>
+      {#each weekdays as date (date)}
+        <span class="flex h-6 items-center">{i18n.date(date, { weekday: 'short' })}</span>
       {/each}
+    </div>
+    {#each weeks as week (week.start)}
+      <div class="flex w-6 flex-col gap-1">
+        <span class="h-4 whitespace-nowrap leading-4">
+          {week.monthDate === null ? '' : i18n.date(week.monthDate, { month: 'short' })}
+        </span>
+        {#each week.days as day (day.date)}
+          {@const label = `${i18n.date(day.date, { day: 'numeric', month: 'long' })}: ${t(`streak.outcome.${day.outcome}`)}`}
+          <span
+            class="size-6 rounded-[5px] {tone[day.outcome]} {day.isToday ? 'ring-2 ring-primary' : ''}"
+            role="img"
+            aria-label={label}
+            title={label}
+          ></span>
+        {/each}
+      </div>
     {/each}
   </div>
-  <div class="flex flex-wrap gap-3 text-xs text-muted-foreground">
-    <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-moss"></span>{t('streak.outcome.met')}</span>
-    <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-primary/25"></span>{t('streak.outcome.missed')}</span>
-    <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-muted"></span>{t('streak.outcome.skip')}</span>
-  </div>
+  <ul class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    {#each LEGEND as outcome (outcome)}
+      <li class="flex items-center gap-1.5">
+        <span class="size-3 rounded-[3px] {tone[outcome]}" aria-hidden="true"></span>{t(`streak.outcome.${outcome}`)}
+      </li>
+    {/each}
+  </ul>
 </div>
