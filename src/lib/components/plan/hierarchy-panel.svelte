@@ -437,7 +437,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 <div class="space-y-5">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Hierarchy</h1>
+      <h1 class="text-3xl font-bold tracking-tight">Hierarchy</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         Organize categories and topics. Weighted tasks drive recommendations and progress.
       </p>
@@ -453,7 +453,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   </header>
 
   {#if app.categories.length === 0}
-    <div class="rounded-2xl border border-dashed bg-card p-8 text-center">
+    <div class="surface-dashed p-8 text-center">
       <ListTree class="mx-auto size-8 text-muted-foreground" />
       <h2 class="mt-3 text-base font-semibold">No categories yet</h2>
       <p class="mt-1 text-sm text-muted-foreground">
@@ -464,10 +464,10 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       </Button>
     </div>
   {:else}
-    <div class="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2">
+    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
       <span class="px-1 text-xs font-medium text-muted-foreground">Structure</span>
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Sort categories"
         bind:value={categorySort}
       >
@@ -476,7 +476,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         <option value="importance">Category weight</option>
       </select>
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Sort topics"
         bind:value={topicSort}
       >
@@ -496,9 +496,9 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 
     <div class="grid gap-4 lg:grid-cols-[20rem_1fr]">
       <section class={mobileDetail ? 'hidden lg:block' : ''} aria-label="Category tree">
-        <div class="rounded-2xl border bg-card p-2">
+        <div class="surface p-2">
           <div class="flex items-center justify-between px-2 py-1.5">
-            <h2 class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <h2 class="text-xs font-medium text-muted-foreground">
               Structure
             </h2>
             <span class="text-xs text-muted-foreground">{app.categories.length}</span>
@@ -547,7 +547,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       <section class={mobileDetail ? '' : 'hidden lg:block'} aria-label="Category details">
         {#if selected}
           <div class="space-y-4">
-            <div class="rounded-2xl border border-l-4 bg-card p-4 {colorMetaFor(selected.id).borderClass}">
+            <div class="surface p-4">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
@@ -592,7 +592,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                         </span>
                       {/if}
                       <select data-edit
-                        class="h-9 rounded-md border bg-background px-2 text-xs"
+                        class="h-9 rounded-full border bg-card px-3 text-xs"
                         aria-label="Category status for {selected.name}"
                         value={selected.statusOverride ?? 'auto'}
                         disabled={app.busy}
@@ -647,14 +647,14 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 
               {#if childCategories.length > 0}
                 <div class="mt-4 border-t pt-3">
-                  <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <p class="text-xs font-medium text-muted-foreground">
                     Subcategories
                   </p>
                   <div class="mt-2 flex flex-wrap gap-1.5">
                     {#each childCategories as child (child.id)}
                       <button
                         type="button"
-                        class="inline-flex min-h-10 items-center gap-1 rounded-lg border bg-background px-2.5 text-sm hover:bg-muted"
+                        class="inline-flex min-h-10 items-center gap-1 rounded-xl border bg-card px-2.5 text-sm hover:bg-muted"
                         onclick={() => selectCategory(child)}
                       >
                         <span
@@ -674,7 +674,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
             {#if topics.length > 0}
               <div class="space-y-3">
                 {#each topics as topic (topic.id)}
-                  <div class="rounded-2xl border bg-card p-3">
+                  <div class="surface p-3">
                     <div class="flex items-center justify-between gap-2">
                       <div class="min-w-0">
                         <div class="flex min-w-0 items-center gap-1.5">
@@ -787,7 +787,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                 {/each}
               </div>
             {:else}
-              <div class="rounded-2xl border border-dashed bg-card p-6 text-center">
+              <div class="surface-dashed p-6 text-center">
                 <p class="text-sm text-muted-foreground">No topics in this category.</p>
                 <Button data-edit class="mt-3" size="sm" onclick={() => openTopicCreate(selected!.id)}>
                   <Plus class="size-4" /> Add topic
@@ -830,7 +830,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         bind:value={importJson}
         rows="12"
         spellcheck="false"
-        class="w-full resize-y rounded-lg border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        class="w-full resize-y rounded-xl border bg-card px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         placeholder={`{
   "name": "Mathematics",
   "icon": "📐",
@@ -950,7 +950,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         <Label for="task-status">Status</Label>
         <select
           id="task-status"
-          class="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
           bind:value={taskStatus}
         >
           {#each TASK_STATUS_META as meta (meta.value)}

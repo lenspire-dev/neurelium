@@ -79,10 +79,10 @@
   <header class="space-y-3">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t('week.label')}</p>
+        <p class="text-xs font-medium text-muted-foreground">{t('week.label')}</p>
         <h2 class="text-xl font-semibold tracking-tight">{weekRange}</h2>
       </div>
-      <div class="flex items-center gap-1 rounded-lg border bg-card p-1">
+      <div class="flex items-center gap-1 rounded-full bg-muted p-1">
         <Button variant="ghost" size="icon" class="size-11" aria-label={t('week.previous')} onclick={() => shiftWeek(-1)}>
           <ChevronLeft class="size-4" />
         </Button>
@@ -111,7 +111,7 @@
 
   <section aria-label={t('week.pool')} class="space-y-4">
     {#if pool.length === 0}
-      <div class="rounded-2xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+      <div class="surface-dashed p-6 text-center text-sm text-muted-foreground">
         {#if app.canEditPlan}
           {t('week.emptyEditor')}
           <a class="font-medium text-primary hover:underline" href="/tasks?tab=hierarchy">{t('tasks.hierarchy')}</a>
@@ -147,7 +147,7 @@
 {#snippet entryActions(item: PoolItem)}
   {#if app.canRecordProgress}
     <select
-      class={cn('h-10 w-24 rounded-md border px-1 text-xs font-medium', taskStatusMeta(item.entry.status).badgeClass)}
+      class={cn('h-10 w-28 rounded-full border-0 px-3 text-xs font-bold', taskStatusMeta(item.entry.status).badgeClass)}
       value={item.entry.status}
       aria-label={t('week.statusFor', { name: item.task.title })}
       disabled={app.busy}
@@ -159,7 +159,7 @@
       {/each}
     </select>
     {#if item.entry.status === 'done'}
-      <div class="flex h-10 items-center rounded-md border bg-background">
+      <div class="flex h-10 items-center rounded-full bg-muted">
         <button
           type="button"
           class="grid h-full w-7 place-items-center rounded-l-md text-muted-foreground hover:bg-muted disabled:opacity-40"

@@ -31,7 +31,7 @@
         aria-label="Use {emoji}"
         aria-pressed={value === emoji}
         class={cn(
-          'grid size-9 place-items-center rounded-lg border bg-background text-lg transition-colors hover:bg-muted',
+          'grid size-9 place-items-center rounded-xl border bg-card text-lg transition-colors hover:bg-muted',
           value === emoji && 'border-primary bg-primary/10'
         )}
         onclick={() => (value = value === emoji ? null : emoji)}
@@ -42,7 +42,7 @@
   </div>
   <div class="flex items-center gap-2">
     <input
-      class="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="h-10 min-w-0 flex-1 rounded-xl border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       value={value ?? ''}
       maxlength="16"
       placeholder="Or type an emoji"

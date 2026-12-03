@@ -45,7 +45,7 @@
   );
 </script>
 
-<article class="flex h-full flex-col rounded-2xl border border-l-[3px] bg-card p-4 {scopeColor.borderClass}">
+<article class="surface flex h-full flex-col p-4">
   <div class="flex items-start justify-between gap-2">
     <div class="min-w-0">
       <h2 class="truncate text-base font-semibold">{view.milestone.title}</h2>
@@ -94,7 +94,7 @@
   </p>
 
   <div class="mt-3 border-t pt-3">
-    <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+    <p class="text-[11px] font-medium text-muted-foreground">
       Next up
     </p>
     {#if view.progress.totalTaskCount === 0}

@@ -42,7 +42,7 @@ export function activityActionTone(action: ActivityAction): string {
   if (action === 'deleted' || action === 'uncompleted' || action === 'member_removed') {
     return 'text-destructive';
   }
-  if (action === 'completed' || action === 'created') return 'text-emerald-600 dark:text-emerald-400';
-  if (action === 'scheduled' || action === 'moved') return 'text-sky-600 dark:text-sky-400';
+  if (action === 'completed' || action === 'created') return 'text-primary';
+  if (action === 'scheduled' || action === 'moved') return 'text-shell-foreground dark:text-shell';
   return 'text-muted-foreground';
 }

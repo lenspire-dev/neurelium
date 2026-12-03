@@ -113,22 +113,22 @@
 
 <div class="mx-auto max-w-2xl space-y-5">
   <header>
-    <h1 class="text-2xl font-semibold tracking-tight">Account</h1>
+    <h1 class="text-3xl font-bold tracking-tight">Account</h1>
     <p class="mt-1 text-sm text-muted-foreground">Manage your sign-in details and sessions.</p>
   </header>
 
   {#if localError}
-    <p class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+    <p class="rounded-2xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
       {localError}
     </p>
   {/if}
   {#if success}
-    <p class="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
+    <p class="rounded-2xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
       {success}
     </p>
   {/if}
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <BadgeCheck class="size-5" />
@@ -159,7 +159,7 @@
     </dl>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <UserRound class="size-5" />
@@ -178,7 +178,7 @@
     </form>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Mail class="size-5" />
@@ -212,7 +212,7 @@
     </form>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <KeyRound class="size-5" />
@@ -256,7 +256,7 @@
     </form>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <span class="grid size-10 place-items-center rounded-xl bg-destructive/10 text-destructive">

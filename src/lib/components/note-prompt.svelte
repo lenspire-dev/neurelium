@@ -23,7 +23,7 @@
 </script>
 
 <div
-  class="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl border bg-card p-3 shadow-lg md:bottom-6"
+  class="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md surface p-3 shadow-lg md:bottom-6"
   role="status"
 >
   <div class="flex items-center gap-2">

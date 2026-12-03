@@ -32,17 +32,17 @@
 <svelte:head><title>{t('nav.dashboard')} · Neurelium</title></svelte:head>
 
 <div class="space-y-4">
-  <h1 class="text-2xl font-semibold tracking-tight">{t('nav.dashboard')}</h1>
+  <h1 class="text-3xl font-bold tracking-tight">{t('nav.dashboard')}</h1>
 
   <section class="grid grid-cols-2 gap-3">
-    <div class="rounded-2xl border bg-card p-4">
+    <div class="surface p-4">
       <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Flame class="size-3.5 text-shell" aria-hidden="true" />{t('streak.current')}
       </p>
       <p class="mt-1 text-3xl font-semibold tabular-nums">{streak.current}</p>
       <p class="text-xs text-muted-foreground">{t('streak.days', { n: streak.current })}</p>
     </div>
-    <div class="rounded-2xl border bg-card p-4">
+    <div class="surface p-4">
       <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Trophy class="size-3.5 text-primary" aria-hidden="true" />{t('streak.longest')}
       </p>
@@ -51,12 +51,12 @@
     </div>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4" aria-labelledby="streak-title">
+  <section class="surface p-4" aria-labelledby="streak-title">
     <h2 id="streak-title" class="mb-3 text-sm font-semibold">{t('streak.calendar')}</h2>
     <StreakCalendar />
   </section>
 
-  <section class="flex items-center gap-4 rounded-2xl border bg-card p-4" aria-label={t('plan.progress')}>
+  <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>
     <WeekShell size={96} />
     <div class="text-sm">
       <p class="font-heading text-2xl font-bold tabular-nums">{Math.round(progress)}%</p>
@@ -73,7 +73,7 @@
   </section>
 
   <section class="grid gap-4 lg:grid-cols-2">
-    <div class="rounded-2xl border bg-card p-4">
+    <div class="surface p-4">
       <h2 class="text-sm font-semibold">{t('dashboard.daily')}</h2>
       <div
         class="mt-4 flex h-28 items-end gap-1.5"
@@ -95,7 +95,7 @@
       </div>
     </div>
 
-    <div class="rounded-2xl border bg-card p-4">
+    <div class="surface p-4">
       <h2 class="text-sm font-semibold">{t('dashboard.balance')}</h2>
       {#if balances.length > 0}
         <div class="mt-4 space-y-3">
@@ -133,7 +133,7 @@
 
   <a
     href="/logs"
-    class="flex min-h-12 items-center justify-between rounded-2xl border bg-card px-4 text-sm font-medium hover:bg-muted/50"
+    class="flex min-h-12 items-center justify-between surface px-4 text-sm font-medium hover:bg-muted/50"
   >
     {t('dashboard.allActivity')}
     <ArrowRight class="size-4 text-muted-foreground" aria-hidden="true" />

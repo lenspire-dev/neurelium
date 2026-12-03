@@ -17,17 +17,17 @@ export const TASK_STATUS_META: readonly TaskStatusMeta[] = [
   {
     value: 'in_progress',
     label: 'In progress',
-    badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+    badgeClass: 'bg-shell-muted text-shell-foreground dark:text-shell'
   },
   {
     value: 'done',
     label: 'Done',
-    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+    badgeClass: 'bg-moss/20 text-primary'
   },
   {
     value: 'skipped',
     label: 'Skipped',
-    badgeClass: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+    badgeClass: 'bg-muted text-muted-foreground line-through'
   }
 ];
 

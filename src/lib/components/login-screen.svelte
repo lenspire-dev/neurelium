@@ -4,6 +4,7 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import ThemeToggle from '#lib/components/theme-toggle.svelte';
+  import TurtleMascot from '#lib/components/turtle-mascot.svelte';
   import { Eye, EyeOff, LoaderCircle } from '@lucide/svelte';
 
   let mode = $state<'sign-in' | 'sign-up'>('sign-in');
@@ -35,28 +36,23 @@
   }
 </script>
 
-<div class="flex min-h-dvh items-center justify-center bg-muted/40 px-4 py-10">
+<div class="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
   <div class="w-full max-w-sm">
     <div class="mb-8 text-center">
-      <div
-        class="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-primary text-xl font-semibold text-primary-foreground"
-        aria-hidden="true"
-      >
-        N
-      </div>
-      <h1 class="text-2xl font-semibold tracking-tight">Neurelium</h1>
+      <TurtleMascot mood="cheer" class="mx-auto mb-2 size-28" />
+      <h1 class="text-4xl font-bold tracking-tight">Neurelium</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         Plan the week. Build the milestone.
       </p>
     </div>
 
-    <div class="rounded-2xl border bg-card p-5 shadow-sm">
-      <div class="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+    <div class="surface p-5 shadow-sm">
+      <div class="mb-5 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
         <button
           type="button"
           aria-pressed={mode === 'sign-in'}
-          class="min-h-11 rounded-md text-sm font-medium transition-colors {mode === 'sign-in'
-            ? 'bg-background text-foreground shadow-sm'
+          class="min-h-11 rounded-full text-sm font-bold transition-colors {mode === 'sign-in'
+            ? 'bg-card text-foreground shadow-sm'
             : 'text-muted-foreground'}"
           onclick={() => setMode('sign-in')}
         >
@@ -65,8 +61,8 @@
         <button
           type="button"
           aria-pressed={mode === 'sign-up'}
-          class="min-h-11 rounded-md text-sm font-medium transition-colors {mode === 'sign-up'
-            ? 'bg-background text-foreground shadow-sm'
+          class="min-h-11 rounded-full text-sm font-bold transition-colors {mode === 'sign-up'
+            ? 'bg-card text-foreground shadow-sm'
             : 'text-muted-foreground'}"
           onclick={() => setMode('sign-up')}
         >

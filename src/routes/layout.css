@@ -131,6 +131,28 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+@utility surface {
+  border-radius: calc(var(--radius) + 0.625rem);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--border) 75%, transparent),
+    0 1px 2px rgb(16 32 24 / 0.04);
+}
+
+@utility surface-sm {
+  border-radius: calc(var(--radius) + 0.125rem);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+@utility surface-dashed {
+  border-radius: calc(var(--radius) + 0.625rem);
+  border: 2px dashed var(--border);
+  background-color: transparent;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

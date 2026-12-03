@@ -14,11 +14,11 @@
   ];
 </script>
 
-<div class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Color theme">
+<div class="grid grid-cols-3 gap-1 rounded-full bg-muted p-1" role="group" aria-label="Color theme">
   {#each options as option (option.value)}
     <button
       type="button"
-      class="grid min-h-10 place-items-center rounded-md transition-colors {theme.mode === option.value
+      class="grid min-h-10 place-items-center rounded-full transition-colors {theme.mode === option.value
         ? 'bg-background text-foreground shadow-sm'
         : 'text-muted-foreground hover:text-foreground'}"
       aria-pressed={theme.mode === option.value}

@@ -26,7 +26,7 @@
         aria-pressed={value === grade.value}
         aria-label={`${grade.value} ${grade.label}`}
         class={cn(
-          'flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border bg-background px-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50',
+          'flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border bg-card px-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50',
           grade.segmentClass
         )}
         onclick={() => (value = grade.value)}

@@ -19,40 +19,40 @@ export const WEIGHT_GRADE_META: readonly WeightGradeMeta[] = [
     label: 'Low',
     description: 'Quick review or optional work',
     color: 'sky',
-    badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
-    segmentClass: 'data-[selected=true]:border-sky-500 data-[selected=true]:bg-sky-500/10 data-[selected=true]:text-sky-700 dark:data-[selected=true]:text-sky-300'
+    badgeClass: 'bg-muted text-muted-foreground',
+    segmentClass: 'data-[selected=true]:border-foreground/40 data-[selected=true]:bg-muted data-[selected=true]:text-foreground'
   },
   {
     value: 2,
     label: 'Moderate',
     description: 'Normal weekly effort',
     color: 'emerald',
-    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    segmentClass: 'data-[selected=true]:border-emerald-500 data-[selected=true]:bg-emerald-500/10 data-[selected=true]:text-emerald-700 dark:data-[selected=true]:text-emerald-300'
+    badgeClass: 'bg-primary/10 text-primary',
+    segmentClass: 'data-[selected=true]:border-primary/50 data-[selected=true]:bg-primary/10 data-[selected=true]:text-primary'
   },
   {
     value: 3,
     label: 'High',
     description: 'Significant effort or importance',
     color: 'amber',
-    badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-    segmentClass: 'data-[selected=true]:border-amber-500 data-[selected=true]:bg-amber-500/10 data-[selected=true]:text-amber-800 dark:data-[selected=true]:text-amber-300'
+    badgeClass: 'bg-primary/20 text-primary',
+    segmentClass: 'data-[selected=true]:border-primary data-[selected=true]:bg-primary/20 data-[selected=true]:text-primary'
   },
   {
     value: 4,
     label: 'Very high',
     description: 'Important; prioritize this',
     color: 'orange',
-    badgeClass: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300',
-    segmentClass: 'data-[selected=true]:border-orange-500 data-[selected=true]:bg-orange-500/10 data-[selected=true]:text-orange-800 dark:data-[selected=true]:text-orange-300'
+    badgeClass: 'bg-shell-muted text-shell-foreground dark:text-shell',
+    segmentClass: 'data-[selected=true]:border-shell data-[selected=true]:bg-shell-muted data-[selected=true]:text-shell-foreground dark:data-[selected=true]:text-shell'
   },
   {
     value: 5,
     label: 'Critical',
     description: 'Must-do; top priority',
     color: 'rose',
-    badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-    segmentClass: 'data-[selected=true]:border-rose-500 data-[selected=true]:bg-rose-500/10 data-[selected=true]:text-rose-700 dark:data-[selected=true]:text-rose-300'
+    badgeClass: 'bg-shell text-shell-foreground',
+    segmentClass: 'data-[selected=true]:border-shell data-[selected=true]:bg-shell data-[selected=true]:text-shell-foreground'
   }
 ];
 

@@ -90,7 +90,7 @@
     </span>
   </div>
 
-  <div class="mt-3 rounded-xl border border-l-4 bg-muted/20 p-3 {scopeColor.borderClass}">
+  <div class="mt-3 rounded-xl bg-muted/60 p-3">
     <div class="flex items-baseline justify-between gap-2">
       <p class="text-2xl font-semibold tabular-nums">
         {formatPercent(view.progress.completionPercentage)}
@@ -118,19 +118,19 @@
   </div>
 
   <div class="mt-3 grid grid-cols-3 gap-2">
-    <div class="rounded-lg border px-2.5 py-2">
+    <div class="rounded-xl bg-muted/60 px-2.5 py-2">
       <p class="text-[11px] text-muted-foreground">Tasks</p>
       <p class="text-sm font-medium tabular-nums">
         {view.progress.completedTaskCount}/{view.progress.totalTaskCount}
       </p>
     </div>
-    <div class="rounded-lg border px-2.5 py-2">
+    <div class="rounded-xl bg-muted/60 px-2.5 py-2">
       <p class="text-[11px] text-muted-foreground">Weight</p>
       <p class="text-sm font-medium tabular-nums">
         {formatWeight(view.progress.completedWeight)}/{formatWeight(view.progress.totalWeight)}
       </p>
     </div>
-    <div class="rounded-lg border px-2.5 py-2">
+    <div class="rounded-xl bg-muted/60 px-2.5 py-2">
       <p class="text-[11px] text-muted-foreground">Time used</p>
       <p class="text-sm font-medium tabular-nums">
         {formatPercent(view.progress.elapsedPercentage)}

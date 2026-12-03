@@ -50,7 +50,7 @@
         <Sparkles class="size-4 text-primary" aria-hidden="true" />{t('turtlePage.suggestions')}
       </h2>
       {#each suggestions as item, index (item.task.id)}
-        <article class="rounded-2xl border bg-card p-4">
+        <article class="surface p-4">
           <p class="text-xs font-medium text-muted-foreground">
             {index === 0 ? t('turtlePage.first') : t('turtlePage.alternative', { n: index })} · {item.category.name}
           </p>
@@ -62,7 +62,7 @@
   {/if}
 
   {#if weekClose !== null}
-    <a href="/" class="block rounded-2xl border bg-card p-4 text-sm hover:bg-muted/50">
+    <a href="/" class="block surface p-4 text-sm hover:bg-muted/50">
       <p class="font-semibold">{t('turtlePage.weekCloseTitle')}</p>
       <p class="text-muted-foreground">{t('turtlePage.weekCloseBody', { n: weekClose.progressPercent })}</p>
     </a>

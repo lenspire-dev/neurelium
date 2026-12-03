@@ -24,7 +24,7 @@
 	aria-valuemax={max}
 	aria-valuenow={value ?? 0}
 	data-slot="progress"
-	class={cn('bg-muted relative flex h-1.5 w-full items-center overflow-x-hidden rounded-full', className)}
+	class={cn('bg-muted relative flex h-2 w-full items-center overflow-x-hidden rounded-full', className)}
 	{...restProps}
 >
 	<div

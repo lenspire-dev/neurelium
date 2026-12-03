@@ -49,7 +49,7 @@
   }
 </script>
 
-<div class="rounded-xl border bg-card p-2">
+<div class="surface-sm p-2">
   <div class="flex flex-wrap items-center gap-1.5">
     <div class="relative min-w-0 flex-1 sm:max-w-xs">
       <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -63,7 +63,7 @@
 
     <div class="flex items-center gap-1">
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Sort tasks"
         value={sort}
         onchange={changeSort}

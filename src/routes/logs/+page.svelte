@@ -108,7 +108,7 @@
 <div class="space-y-5">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Activity</h1>
+      <h1 class="text-3xl font-bold tracking-tight">Activity</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {#if activityMode === 'completions'}
           {logs.length} completions shown · {weekCount} this week
@@ -117,13 +117,13 @@
         {/if}
       </p>
     </div>
-    <div class="flex rounded-lg border bg-card p-1" role="group" aria-label="Activity type">
+    <div class="flex rounded-full bg-muted p-1" role="group" aria-label="Activity type">
       <button
         type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium {activityMode ===
+        class="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold {activityMode ===
         'completions'
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-muted'}"
+          ? 'bg-card text-foreground shadow-sm'
+          : 'text-muted-foreground hover:text-foreground'}"
         aria-pressed={activityMode === 'completions'}
         onclick={() => (activityMode = 'completions')}
       >
@@ -131,10 +131,10 @@
       </button>
       <button
         type="button"
-        class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium {activityMode ===
+        class="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold {activityMode ===
         'changes'
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-muted'}"
+          ? 'bg-card text-foreground shadow-sm'
+          : 'text-muted-foreground hover:text-foreground'}"
         aria-pressed={activityMode === 'changes'}
         onclick={() => (activityMode = 'changes')}
       >
@@ -144,10 +144,10 @@
   </header>
 
   {#if activityMode === 'completions'}
-    <div class="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2">
+    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
       <span class="px-1 text-xs font-medium text-muted-foreground">Sort & filter</span>
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Sort activity"
         bind:value={activitySort}
       >
@@ -157,7 +157,7 @@
         <option value="task">Task title</option>
       </select>
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Filter activity by topic"
         bind:value={topicFilter}
       >
@@ -178,10 +178,10 @@
       <div class="space-y-6">
         {#each groups as [date, entries] (date)}
           <section>
-            <h2 class="sticky top-[calc(3.5rem_+_env(safe-area-inset-top))] z-10 bg-background/90 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur md:top-0">
+            <h2 class="sticky top-[calc(3.5rem_+_env(safe-area-inset-top))] z-10 bg-background/90 py-2 text-xs font-semibold text-muted-foreground backdrop-blur md:top-0">
               {date === app.today ? 'Today' : formatLongDate(date)} · {entries.length}
             </h2>
-            <ul class="divide-y rounded-xl border bg-card px-3">
+            <ul class="divide-y surface-sm px-3">
               {#each entries as log (log.id)}
                 <li class="flex min-h-12 items-center gap-3 py-2">
                   <span
@@ -207,7 +207,7 @@
         {/each}
       </div>
     {:else}
-      <div class="rounded-2xl border border-dashed bg-card p-8 text-center">
+      <div class="surface-dashed p-8 text-center">
         <History class="mx-auto size-8 text-muted-foreground" />
         <h2 class="mt-3 text-base font-semibold">
           {app.activityLogs.length === 0 ? 'No activity yet' : 'No activity matches the filters'}
@@ -225,7 +225,7 @@
       </div>
     {/if}
   {:else}
-    <div class="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2">
+    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
       <span class="px-1 text-xs font-medium text-muted-foreground">Find a change</span>
       <Input
         class="h-10 w-64"
@@ -236,7 +236,7 @@
     </div>
 
     {#if events.length > 0}
-      <ul class="divide-y rounded-xl border bg-card px-3">
+      <ul class="divide-y surface-sm px-3">
         {#each events as event (event.id)}
           <li class="flex min-h-12 items-start gap-3 py-3">
             <span class="mt-1.5 size-2 shrink-0 rounded-full bg-border" aria-hidden="true"></span>
@@ -263,7 +263,7 @@
         {/each}
       </ul>
     {:else}
-      <div class="rounded-2xl border border-dashed bg-card p-8 text-center">
+      <div class="surface-dashed p-8 text-center">
         <History class="mx-auto size-8 text-muted-foreground" />
         <h2 class="mt-3 text-base font-semibold">
           {app.activityEvents.length === 0 ? 'No changes yet' : 'No changes match the search'}

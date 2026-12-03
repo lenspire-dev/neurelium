@@ -30,7 +30,7 @@
 </script>
 
 {#if summary !== null}
-  <section class="rounded-2xl border bg-card p-4" aria-labelledby="week-close-title">
+  <section class="surface p-4" aria-labelledby="week-close-title">
     <div class="flex items-start gap-3">
       <TurtleMascot mood="cheer" class="size-14" />
       <div class="min-w-0 flex-1">

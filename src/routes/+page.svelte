@@ -49,7 +49,7 @@
 
 <div class="space-y-4">
   <header>
-    <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t('plan.today')}</p>
+    <p class="text-xs font-medium text-muted-foreground">{t('plan.today')}</p>
     <h1 class="text-3xl font-bold leading-tight tracking-tight">
       {i18n.date(app.today, { weekday: 'long', day: 'numeric', month: 'long' })}
     </h1>
@@ -108,7 +108,7 @@
       </section>
     {/if}
   {:else}
-    <section class="rounded-2xl border bg-card p-4" aria-labelledby="day-title">
+    <section class="surface p-4" aria-labelledby="day-title">
       <h2 id="day-title" class="font-semibold">
         {i18n.date(selectedDay, { weekday: 'long', day: 'numeric', month: 'long' })}
       </h2>

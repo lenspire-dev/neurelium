@@ -75,18 +75,18 @@ export const MILESTONE_STATUS_META: Record<
 > = {
   reached: {
     label: 'Reached',
-    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    indicatorClass: 'bg-emerald-500'
+    badgeClass: 'bg-shell text-shell-foreground',
+    indicatorClass: 'bg-shell'
   },
   ahead: {
     label: 'Ahead',
-    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    indicatorClass: 'bg-emerald-500'
+    badgeClass: 'bg-moss/20 text-primary',
+    indicatorClass: 'bg-moss'
   },
   'on-track': {
     label: 'On track',
-    badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
-    indicatorClass: 'bg-sky-500'
+    badgeClass: 'bg-primary/10 text-primary',
+    indicatorClass: 'bg-primary'
   },
   behind: {
     label: 'Behind',

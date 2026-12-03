@@ -235,7 +235,7 @@
 <div class="space-y-4">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Milestones</h1>
+      <h1 class="text-3xl font-bold tracking-tight">Milestones</h1>
       <p class="mt-1 max-w-prose text-sm text-muted-foreground">
         Weighted goals with a deadline. See what's left, whether you're on pace, and what to
         plan next.
@@ -248,15 +248,15 @@
 
   {#if views.length > 0}
     <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div class="rounded-xl border bg-card p-3">
+      <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> Active
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.active}</dd>
       </div>
-      <div class="rounded-xl border bg-card p-3">
+      <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-sky-500" aria-hidden="true"></span> On track
+          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> On track
         </dt>
         <dd class="mt-0.5 flex items-baseline gap-1">
           <span class="text-xl font-semibold tabular-nums">{counts.onTrack}</span>
@@ -265,15 +265,15 @@
           {/if}
         </dd>
       </div>
-      <div class="rounded-xl border bg-card p-3">
+      <div class="surface-sm p-3">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span class="size-2 rounded-full bg-destructive" aria-hidden="true"></span> Behind
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.behind}</dd>
       </div>
-      <div class="rounded-xl border bg-card p-3" title="Includes overdue milestones">
+      <div class="surface-sm p-3" title="Includes overdue milestones">
         <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span> Due soon
+          <span class="size-2 rounded-full bg-shell" aria-hidden="true"></span> Due soon
         </dt>
         <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.dueSoon}</dd>
       </div>
@@ -282,15 +282,14 @@
 
   {#if focusView}
     <section
-      class="rounded-2xl border border-l-4 bg-card p-4 {scopeColor(focusView.milestone.scope)
-        .borderClass}"
+      class="surface p-4"
       aria-labelledby="milestone-focus"
     >
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
           <p
             id="milestone-focus"
-            class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+            class="text-[11px] font-medium text-muted-foreground"
           >
             Focus
           </p>
@@ -348,7 +347,7 @@
       {#if focusView.nextTasks.length > 0}
         <div class="mt-3 flex flex-wrap gap-2">
           {#each focusView.nextTasks as task (task.id)}
-            <div class="flex min-h-10 items-center gap-2 rounded-lg border bg-background py-1 pl-2 pr-1">
+            <div class="flex min-h-10 items-center gap-2 rounded-xl border bg-card py-1 pl-2 pr-1">
               <WeightBadge value={task.taskWeight} />
               <span
                 class="max-w-52 truncate text-sm"
@@ -424,7 +423,7 @@
         bind:value={milestoneQuery}
       />
       <select
-        class="h-10 rounded-lg border bg-background px-2 text-xs"
+        class="h-10 rounded-xl border bg-card px-2 text-xs"
         aria-label="Sort milestones"
         bind:value={sortMode}
       >
@@ -450,23 +449,23 @@
       </div>
       {#if editing !== null}
         <div class="rounded-xl border bg-muted/40 px-3 py-2.5">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Scope</p>
+          <p class="text-xs font-medium text-muted-foreground">Scope</p>
           <p class="mt-1 text-sm font-medium">{scopeLabel(editing.scope)}</p>
         </div>
       {:else}
         <div class="space-y-2">
           <p class="text-sm font-medium">Scope type</p>
           <div
-            class="grid grid-cols-2 gap-1 rounded-lg border bg-muted/30 p-1"
+            class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
             role="group"
             aria-label="Scope type"
           >
             <button
               type="button"
               class={cn(
-                'h-11 rounded-md text-sm font-medium transition-colors',
+                'h-11 rounded-full text-sm font-bold transition-colors',
                 scopeKind === 'category'
-                  ? 'bg-background shadow-sm'
+                  ? 'bg-card shadow-sm'
                   : 'text-muted-foreground hover:bg-background/60'
               )}
               aria-pressed={scopeKind === 'category'}
@@ -477,9 +476,9 @@
             <button
               type="button"
               class={cn(
-                'h-11 rounded-md text-sm font-medium transition-colors',
+                'h-11 rounded-full text-sm font-bold transition-colors',
                 scopeKind === 'topic'
-                  ? 'bg-background shadow-sm'
+                  ? 'bg-card shadow-sm'
                   : 'text-muted-foreground hover:bg-background/60'
               )}
               aria-pressed={scopeKind === 'topic'}
@@ -612,7 +611,7 @@
   </Modal>
 
   {#if views.length === 0}
-    <div class="rounded-2xl border border-dashed bg-card p-8 text-center">
+    <div class="surface-dashed p-8 text-center">
       <Target class="mx-auto size-8 text-muted-foreground" />
       <h2 class="mt-3 text-base font-semibold">Set a long-term goal</h2>
       <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
@@ -629,7 +628,7 @@
       </Button>
     </div>
   {:else if visibleMilestones.length === 0}
-    <div class="rounded-2xl border border-dashed bg-card p-8 text-center">
+    <div class="surface-dashed p-8 text-center">
       <h2 class="text-base font-semibold">No milestones match</h2>
       <p class="mt-1 text-sm text-muted-foreground">
         Try a different status, or clear the search.

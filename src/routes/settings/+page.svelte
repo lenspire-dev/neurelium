@@ -103,18 +103,18 @@
   }
 
   const selectClass =
-    'h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring';
+    'h-10 w-full rounded-xl border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring';
 </script>
 
 <svelte:head><title>{t('shell.settings')} · Neurelium</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-5">
   <header>
-    <h1 class="text-2xl font-semibold tracking-tight">{t('shell.settings')}</h1>
+    <h1 class="text-3xl font-bold tracking-tight">{t('shell.settings')}</h1>
     <p class="mt-1 text-sm text-muted-foreground">Workspace, members, and appearance.</p>
   </header>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Settings class="size-5" />
@@ -177,7 +177,7 @@
     </div>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Users class="size-5" />
@@ -289,7 +289,7 @@
     {/if}
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Settings class="size-5" />
@@ -305,7 +305,7 @@
         <Label for="language">{t('settings.language')}</Label>
         <select
           id="language"
-          class="h-11 w-full rounded-lg border bg-background px-3 text-sm"
+          class="h-11 w-full rounded-xl border bg-card px-3 text-sm"
           value={i18n.locale}
           onchange={(event) => i18n.setLocale((event.currentTarget as HTMLSelectElement).value as Locale)}
         >
@@ -317,7 +317,7 @@
     </div>
   </section>
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex items-center justify-between gap-3">
       <div>
         <h2 class="text-sm font-semibold">Account</h2>
@@ -334,7 +334,7 @@
   </section>
 
   {#if app.workspaceRole === 'owner' && app.workspace !== null}
-    <section class="rounded-2xl border border-destructive/30 bg-card p-4 sm:p-5">
+    <section class="surface ring-1 ring-destructive/30 p-4 sm:p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-destructive">Delete workspace</h2>
@@ -349,7 +349,7 @@
     </section>
   {/if}
 
-  <section class="rounded-2xl border bg-card p-4 sm:p-5">
+  <section class="surface p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-sm font-semibold">Local preferences</h2>

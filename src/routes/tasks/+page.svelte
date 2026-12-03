@@ -27,16 +27,16 @@
 <svelte:head><title>{t('nav.tasks')} · Neurelium</title></svelte:head>
 
 <div class="space-y-4">
-  <h1 class="text-2xl font-semibold tracking-tight">{t('nav.tasks')}</h1>
-  <div class="grid grid-cols-3 gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label={t('nav.tasks')}>
+  <h1 class="text-3xl font-bold tracking-tight">{t('nav.tasks')}</h1>
+  <div class="grid grid-cols-3 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label={t('nav.tasks')}>
     {#each tabs as item (item.value)}
       <button
         type="button"
         role="tab"
         aria-selected={tab === item.value}
-        class="h-11 rounded-lg text-sm font-medium transition-colors {tab === item.value
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-muted'}"
+        class="h-10 rounded-full text-sm font-bold transition-colors {tab === item.value
+          ? 'bg-card text-foreground shadow-sm'
+          : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => select(item.value)}
       >
         {t(item.key)}
@@ -45,7 +45,7 @@
   </div>
 
   {#if !app.canEditPlan && tab !== 'week'}
-    <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{t('tasks.readOnly')}</p>
+    <p class="rounded-2xl bg-muted px-3 py-2 text-xs text-muted-foreground">{t('tasks.readOnly')}</p>
   {/if}
 
   <div class={app.canEditPlan ? '' : 'plan-readonly'}>

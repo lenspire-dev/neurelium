@@ -8,6 +8,7 @@
   import QuickAddSheet from './quick-add-sheet.svelte';
   import StreakBadge from './streak-badge.svelte';
   import ThemeToggle from './theme-toggle.svelte';
+  import TurtleMascot from './turtle-mascot.svelte';
   import Modal from '#lib/components/ui/modal.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -118,11 +119,8 @@
   >
     <div class="mb-5 flex items-center justify-between gap-2">
       <a href="/" class="flex items-center gap-2">
-        <span
-          class="grid size-9 place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
-          aria-hidden="true">N</span
-        >
-        <span class="text-base font-semibold">Neurelium</span>
+        <TurtleMascot class="size-10" />
+        <span class="font-heading text-lg font-bold">Neurelium</span>
       </a>
       {#if app.busy}
         <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
@@ -137,7 +135,7 @@
       </label>
       <select
         id="workspace-select"
-        class="h-10 w-full rounded-lg border bg-background px-3 text-sm"
+        class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
         value={app.workspace?.id ?? ''}
         onchange={switchFromSelect}
         disabled={app.busy}
@@ -164,7 +162,7 @@
         <ThemeToggle />
       </div>
       {#if app.user}
-        <div class="flex items-center gap-2 rounded-lg border bg-background p-2">
+        <div class="flex items-center gap-2 rounded-xl border bg-card p-2">
           <a
             href="/account"
             aria-label={t('shell.account')}
@@ -202,7 +200,7 @@
     <div class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 md:py-8">
       {#if app.workspaceRole === 'viewer'}
         <div
-          class="mb-4 rounded-lg border border-shell/40 bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
+          class="mb-4 rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
           role="status"
         >
           {t('shell.viewOnly')}
@@ -210,7 +208,7 @@
       {/if}
       {#if app.error}
         <div
-          class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          class="mb-4 flex items-start justify-between gap-3 rounded-2xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
           role="alert"
         >
           <p>{app.error}</p>
