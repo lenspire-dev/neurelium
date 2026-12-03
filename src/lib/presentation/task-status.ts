@@ -1,32 +1,33 @@
 import type { TaskStatus } from '#lib/domain/models/task-status.js';
 import type { IsoDate } from '#lib/domain/models/common.js';
 import type { Task } from '#lib/domain/models/hierarchy.js';
+import type { MessageKey } from '#lib/i18n/en.js';
 
 export interface TaskStatusMeta {
   readonly value: TaskStatus;
-  readonly label: string;
+  readonly labelKey: MessageKey;
   readonly badgeClass: string;
 }
 
 export const TASK_STATUS_META: readonly TaskStatusMeta[] = [
   {
     value: 'todo',
-    label: 'To do',
+    labelKey: 'status.todo',
     badgeClass: 'bg-muted text-muted-foreground'
   },
   {
     value: 'in_progress',
-    label: 'In progress',
+    labelKey: 'status.in_progress',
     badgeClass: 'bg-shell-muted text-shell-foreground dark:text-shell'
   },
   {
     value: 'done',
-    label: 'Done',
+    labelKey: 'status.done',
     badgeClass: 'bg-moss/20 text-primary'
   },
   {
     value: 'skipped',
-    label: 'Skipped',
+    labelKey: 'status.skipped',
     badgeClass: 'bg-muted text-muted-foreground line-through'
   }
 ];

@@ -11,6 +11,7 @@ import type { ActivityLog } from '#lib/domain/models/execution.js';
 import type { Category, Task, Topic } from '#lib/domain/models/hierarchy.js';
 import type { TaskId, TopicId } from '#lib/domain/models/identifiers.js';
 import type { TaskStatus } from '#lib/domain/models/task-status.js';
+import type { MessageKey } from '#lib/i18n/en.js';
 
 export type MilestoneStatus = PaceStatus | 'reached';
 export type MilestoneFilter = 'all' | MilestoneStatus;
@@ -71,25 +72,25 @@ export interface MilestoneTopicProgress {
 
 export const MILESTONE_STATUS_META: Record<
   MilestoneStatus,
-  { readonly label: string; readonly badgeClass: string; readonly indicatorClass: string }
+  { readonly labelKey: MessageKey; readonly badgeClass: string; readonly indicatorClass: string }
 > = {
   reached: {
-    label: 'Reached',
+    labelKey: 'milestoneStatus.reached',
     badgeClass: 'bg-shell text-shell-foreground',
     indicatorClass: 'bg-shell'
   },
   ahead: {
-    label: 'Ahead',
+    labelKey: 'milestoneStatus.ahead',
     badgeClass: 'bg-moss/20 text-primary',
     indicatorClass: 'bg-moss'
   },
   'on-track': {
-    label: 'On track',
+    labelKey: 'milestoneStatus.on-track',
     badgeClass: 'bg-primary/10 text-primary',
     indicatorClass: 'bg-primary'
   },
   behind: {
-    label: 'Behind',
+    labelKey: 'milestoneStatus.behind',
     badgeClass: 'bg-destructive/10 text-destructive',
     indicatorClass: 'bg-destructive'
   }
@@ -235,13 +236,15 @@ export function milestonePaceGap(progress: MilestoneProgress): number {
   return Math.round(progress.targetProgressPercentage - progress.elapsedPercentage);
 }
 
-export function milestoneDueLabel(daysRemaining: number): string {
-  if (daysRemaining === 0) return 'Due today';
-  if (daysRemaining > 0) {
-    return `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left`;
-  }
-  const overdue = Math.abs(daysRemaining);
-  return `${overdue} day${overdue === 1 ? '' : 's'} overdue`;
+export function milestoneDue(daysRemaining: number): {
+  readonly key: MessageKey;
+  readonly params: { readonly n: number };
+} {
+  const n = Math.abs(daysRemaining);
+  const params = { n };
+  if (daysRemaining === 0) return { key: 'due.today', params };
+  if (daysRemaining > 0) return { key: n === 1 ? 'due.dayLeft' : 'due.daysLeft', params };
+  return { key: n === 1 ? 'due.dayOverdue' : 'due.daysOverdue', params };
 }
 
 export function milestoneMomentum(

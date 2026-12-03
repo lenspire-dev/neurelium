@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { formatDate, formatLongDate, formatTimestamp } from '#lib/presentation/format.js';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
   import {
-    activityActionLabel,
+    activityActionKey,
     activityActionTone,
-    activityEntityLabel
+    activityEntityKey
   } from '#lib/presentation/activity-event.js';
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
   import { History, ListChecks } from '@lucide/svelte';
@@ -78,7 +79,7 @@
         event.entityName,
         event.contextName ?? '',
         event.actorName,
-        activityActionLabel(event.action)
+        t(activityActionKey(event.action))
       ]
         .join(' ')
         .toLocaleLowerCase()
@@ -243,10 +244,10 @@
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm">
                 <span class="font-medium {activityActionTone(event.action)}">
-                  {activityActionLabel(event.action)}
+                  {t(activityActionKey(event.action))}
                 </span>
                 <span class="text-muted-foreground">
-                  {activityEntityLabel(event.entityType)}
+                  {t(activityEntityKey(event.entityType))}
                 </span>
                 <span class="font-medium"> {event.entityName}</span>
               </p>

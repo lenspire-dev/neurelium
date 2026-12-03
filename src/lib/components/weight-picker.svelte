@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { DEFAULT_WEIGHT_GRADE, type WeightGrade } from '#lib/domain/models/weight.js';
   import { WEIGHT_GRADE_META, weightMeta } from '#lib/presentation/weight.js';
   import { cn } from '#lib/utils.js';
@@ -24,7 +25,7 @@
         type="button"
         data-selected={value === grade.value}
         aria-pressed={value === grade.value}
-        aria-label={`${grade.value} ${grade.label}`}
+        aria-label={`${grade.value} ${t(grade.labelKey)}`}
         class={cn(
           'flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border bg-card px-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50',
           grade.segmentClass
@@ -36,8 +37,8 @@
     {/each}
   </div>
   <p class="text-xs text-muted-foreground">
-    <span class="font-medium text-foreground">{selected.label}</span>
+    <span class="font-medium text-foreground">{t(selected.labelKey)}</span>
     {' · '}
-    {selected.description}
+    {t(selected.descriptionKey)}
   </p>
 </fieldset>

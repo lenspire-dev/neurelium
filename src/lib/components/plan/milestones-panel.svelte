@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -19,7 +20,7 @@
     MILESTONE_STATUS_META,
     buildMilestoneViews,
     filterMilestoneViews,
-    milestoneDueLabel,
+    milestoneDue,
     milestoneStatusCounts,
     sortMilestoneViews,
     type MilestoneContext,
@@ -309,7 +310,7 @@
               MILESTONE_STATUS_META[focusView.status].badgeClass
             )}
           >
-            {MILESTONE_STATUS_META[focusView.status].label}
+            {t(MILESTONE_STATUS_META[focusView.status].labelKey)}
           </span>
           <Button
             variant="outline"
@@ -339,7 +340,7 @@
           <span>Time used {formatPercent(focusView.progress.elapsedPercentage)}</span>
           <span>
             Due {formatDate(focusView.milestone.dueDate)} ·
-            {milestoneDueLabel(focusView.daysRemaining)}
+            {t(milestoneDue(focusView.daysRemaining).key, milestoneDue(focusView.daysRemaining).params)}
           </span>
         </div>
       </div>

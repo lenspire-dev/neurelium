@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
@@ -145,7 +146,7 @@
               aria-pressed={status === meta.value}
               onclick={() => (status = meta.value)}
             >
-              {meta.label}
+              {t(meta.labelKey)}
             </button>
           {/each}
         </div>

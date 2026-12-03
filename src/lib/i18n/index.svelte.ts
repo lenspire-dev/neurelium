@@ -43,9 +43,14 @@ class I18n {
     );
   };
 
+  /** BCP 47 tag used for Intl formatting. */
+  get tag(): string {
+    return this.locale === 'tr' ? 'tr-TR' : 'en-US';
+  }
+
   /** Formats an ISO date (YYYY-MM-DD) in the current locale. */
   date = (value: string, options: Intl.DateTimeFormatOptions): string =>
-    new Intl.DateTimeFormat(this.locale === 'tr' ? 'tr-TR' : 'en-US', {
+    new Intl.DateTimeFormat(this.tag, {
       timeZone: 'UTC',
       ...options
     }).format(new Date(`${value}T00:00:00Z`));

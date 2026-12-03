@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import Modal from '#lib/components/ui/modal.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
@@ -8,7 +9,7 @@
   import type { CategoryColorMeta } from '#lib/presentation/category-color.js';
   import {
     MILESTONE_STATUS_META,
-    milestoneDueLabel,
+    milestoneDue,
     milestoneMomentum,
     milestonePaceGap,
     milestoneProjection,
@@ -83,10 +84,10 @@
     <span
       class={cn('rounded-full px-2 py-0.5 text-xs font-medium', meta.badgeClass)}
     >
-      {meta.label}
+      {t(meta.labelKey)}
     </span>
     <span class="text-xs text-muted-foreground">
-      {milestoneDueLabel(view.daysRemaining)}
+      {t(milestoneDue(view.daysRemaining).key, milestoneDue(view.daysRemaining).params)}
     </span>
   </div>
 

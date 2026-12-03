@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -607,7 +608,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                       >
                         <option value="auto">Automatic</option>
                         {#each TASK_STATUS_META.filter((meta) => meta.value !== 'skipped') as meta (meta.value)}
-                          <option value={meta.value}>{meta.label}</option>
+                          <option value={meta.value}>{t(meta.labelKey)}</option>
                         {/each}
                       </select>
                     </div>
@@ -954,7 +955,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
           bind:value={taskStatus}
         >
           {#each TASK_STATUS_META as meta (meta.value)}
-            <option value={meta.value}>{meta.label}</option>
+            <option value={meta.value}>{t(meta.labelKey)}</option>
           {/each}
         </select>
       </div>

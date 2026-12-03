@@ -13,7 +13,7 @@ import {
 import {
   buildMilestoneView,
   buildMilestoneViews,
-  milestoneDueLabel,
+  milestoneDue,
   milestoneMomentum,
   milestoneProjection,
   milestoneStatusCounts,
@@ -245,8 +245,10 @@ describe('status ordering and labels', () => {
   });
 
   test('formats relative due labels', () => {
-    expect(milestoneDueLabel(0)).toBe('Due today');
-    expect(milestoneDueLabel(1)).toBe('1 day left');
-    expect(milestoneDueLabel(-2)).toBe('2 days overdue');
+    expect(milestoneDue(0)).toEqual({ key: 'due.today', params: { n: 0 } });
+    expect(milestoneDue(1)).toEqual({ key: 'due.dayLeft', params: { n: 1 } });
+    expect(milestoneDue(5)).toEqual({ key: 'due.daysLeft', params: { n: 5 } });
+    expect(milestoneDue(-1)).toEqual({ key: 'due.dayOverdue', params: { n: 1 } });
+    expect(milestoneDue(-2)).toEqual({ key: 'due.daysOverdue', params: { n: 2 } });
   });
 });

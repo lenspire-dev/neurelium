@@ -1,38 +1,17 @@
-import { endOfWeek, parseIsoDate } from '#lib/domain/algorithms/week.js';
+import { endOfWeek } from '#lib/domain/algorithms/week.js';
 import type { IsoDate, WeekStart } from '#lib/domain/models/common.js';
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC'
-});
-
-const longDateFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC'
-});
-
-const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  timeZone: 'UTC'
-});
-
-const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium'
-});
+import { i18n } from '#lib/i18n/index.svelte.js';
 
 export function formatDate(value: IsoDate): string {
-  return dateFormatter.format(parseIsoDate(value));
+  return i18n.date(value, { month: 'short', day: 'numeric' });
 }
 
 export function formatLongDate(value: IsoDate): string {
-  return longDateFormatter.format(parseIsoDate(value));
+  return i18n.date(value, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function formatWeekday(value: IsoDate): string {
-  return weekdayFormatter.format(parseIsoDate(value));
+  return i18n.date(value, { weekday: 'short' });
 }
 
 export function formatWeek(weekStart: WeekStart): string {
@@ -41,12 +20,15 @@ export function formatWeek(weekStart: WeekStart): string {
 
 export function formatTimestamp(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat(i18n.tag, { dateStyle: 'medium' }).format(date);
 }
 
 
 export function formatPercent(value: number): string {
-  return `${Math.round(value)}%`;
+  const rounded = Math.round(value);
+  return i18n.locale === 'tr' ? `%${rounded}` : `${rounded}%`;
 }
 
 export function formatWeight(value: number): string {

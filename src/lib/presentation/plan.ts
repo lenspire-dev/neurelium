@@ -1,10 +1,13 @@
 import type { Plan, PlanLimits } from '../domain/models/plan';
+import type { MessageKey } from '../i18n/en';
 
 export type { Plan, PlanInfo, PlanLimits } from '../domain/models/plan';
 
 export interface PlanDetail {
-  readonly label: string;
+  readonly labelKey: MessageKey;
   readonly value: string;
+  /** Set when the value needs a translated sentence around the number. */
+  readonly valueKey?: MessageKey;
 }
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
@@ -55,17 +58,18 @@ export function planName(labels: readonly string[]): string {
 
 export function planDetails(limits: PlanLimits): PlanDetail[] {
   return [
-    { label: 'Owned workspaces', value: String(limits.ownedWorkspaces) },
-    { label: 'Members per workspace', value: String(limits.membersPerWorkspace) },
-    { label: 'Tasks per workspace', value: String(limits.tasksPerWorkspace) },
+    { labelKey: 'planLimit.ownedWorkspaces', value: String(limits.ownedWorkspaces) },
+    { labelKey: 'planLimit.members', value: String(limits.membersPerWorkspace) },
+    { labelKey: 'planLimit.tasks', value: String(limits.tasksPerWorkspace) },
     {
-      label: 'Active milestones per workspace',
+      labelKey: 'planLimit.milestones',
       value: String(limits.activeMilestonesPerWorkspace)
     },
     {
-      label: 'Tree imports',
-      value: `${limits.treeImports} ${limits.treeImportWindow === 'month' ? 'per month' : 'total'}`
+      labelKey: 'planLimit.imports',
+      value: String(limits.treeImports),
+      valueKey: limits.treeImportWindow === 'month' ? 'planLimit.perMonth' : 'planLimit.total'
     },
-    { label: 'Rows per import', value: String(limits.maxRowsPerImport) }
+    { labelKey: 'planLimit.rows', value: String(limits.maxRowsPerImport) }
   ];
 }

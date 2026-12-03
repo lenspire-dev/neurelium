@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
@@ -152,8 +153,8 @@
     <dl class="mt-4 grid gap-x-4 gap-y-2 border-t pt-4 text-sm sm:grid-cols-2">
       {#each details as detail}
         <div class="flex items-baseline justify-between gap-3">
-          <dt class="text-muted-foreground">{detail.label}</dt>
-          <dd class="font-medium tabular-nums">{detail.value}</dd>
+          <dt class="text-muted-foreground">{t(detail.labelKey)}</dt>
+          <dd class="font-medium tabular-nums">{detail.valueKey ? t(detail.valueKey, { n: detail.value }) : detail.value}</dd>
         </div>
       {/each}
     </dl>

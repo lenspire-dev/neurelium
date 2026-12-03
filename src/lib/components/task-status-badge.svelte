@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { cn } from '#lib/utils.js';
   import type { TaskStatus } from '#lib/domain/models/task-status.js';
   import { taskStatusMeta } from '#lib/presentation/task-status.js';
@@ -14,5 +15,5 @@
     className
   )}
 >
-  {meta.label}
+  {t(meta.labelKey)}
 </span>

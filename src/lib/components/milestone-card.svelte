@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
   import WeightBadge from '#lib/components/weight-badge.svelte';
@@ -6,7 +7,7 @@
   import type { CategoryColorMeta } from '#lib/presentation/category-color.js';
   import {
     MILESTONE_STATUS_META,
-    milestoneDueLabel,
+    milestoneDue,
     milestonePaceGap,
     type MilestoneView
   } from '#lib/presentation/milestones.js';
@@ -60,12 +61,12 @@
         meta.badgeClass
       )}
     >
-      {meta.label}
+      {t(meta.labelKey)}
     </span>
   </div>
 
   <p class={cn('mt-2 text-xs', overdue ? 'text-destructive' : 'text-muted-foreground')}>
-    Due {formatDate(view.milestone.dueDate)} · {milestoneDueLabel(view.daysRemaining)}
+    Due {formatDate(view.milestone.dueDate)} · {t(milestoneDue(view.daysRemaining).key, milestoneDue(view.daysRemaining).params)}
   </p>
 
   <div class="mt-3">

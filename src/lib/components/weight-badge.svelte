@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { cn } from '#lib/utils.js';
   import { weightMeta } from '#lib/presentation/weight.js';
 
@@ -12,7 +13,7 @@
     meta.badgeClass,
     className
   )}
-  title={`${meta.label} weight: ${meta.description}`}
+  title={t('weight.badgeTitle', { label: t(meta.labelKey), description: t(meta.descriptionKey) })}
 >
-  {meta.label}
+  {t(meta.labelKey)}
 </span>
