@@ -74,6 +74,16 @@
     if (app.workspaces[0] !== undefined) await app.selectWorkspace(app.workspaces[0].id);
   }
 
+  async function removeMember(member: (typeof app.members)[number]) {
+    const ok = await askConfirm({
+      title: t('members.removeTitle', { name: member.name || member.email }),
+      description: t('members.removeDescription'),
+      confirmLabel: t('members.remove'),
+      destructive: true
+    });
+    if (ok) await app.removeMember(member.membershipId);
+  }
+
   async function transferOwnership(member: {
     userId: string;
     name: string;
@@ -241,7 +251,7 @@
                 <Button
                   variant="ghost"
                   size="sm"
-                  onclick={() => app.removeMember(member.membershipId)}
+                  onclick={() => removeMember(member)}
                 >
                   {t('members.remove')}
                 </Button>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
+  import { setEntryStatusGuarded } from '#lib/state/guarded-actions.js';
   import { t } from '#lib/i18n/index.svelte.js';
   import WeightBadge from '#lib/components/weight-badge.svelte';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
@@ -38,7 +39,7 @@
   async function toggle() {
     if (!canToggle) return;
     if (done) {
-      await app.setEntryStatus(entry.id, 'todo');
+      await setEntryStatusGuarded(entry.id, 'todo');
     } else {
       oncompleted?.(entry.id, name);
       await app.completeTask(task.id);

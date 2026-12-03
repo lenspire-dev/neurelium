@@ -1,5 +1,10 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
+  import {
+    removeEntryGuarded,
+    removeEntryRepeatGuarded,
+    setEntryStatusGuarded
+  } from '#lib/state/guarded-actions.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import PaceLine from '#lib/components/pace-line.svelte';
   import PoolTaskRow from '#lib/components/pool-task-row.svelte';
@@ -69,6 +74,11 @@
   let weekRange = $derived(
     `${i18n.date(app.weekStart, { day: 'numeric', month: 'short' })} – ${i18n.date(endOfWeek(app.weekStart), { day: 'numeric', month: 'short' })}`
   );
+
+  async function changeStatus(entry: WeeklyPoolEntry, select: HTMLSelectElement) {
+    const changed = await setEntryStatusGuarded(entry.id, select.value as TaskStatus);
+    if (!changed) select.value = entry.status;
+  }
 
   function goThisWeek() {
     void app.setWeek(startOfWeek(app.today));
@@ -151,8 +161,7 @@
       value={item.entry.status}
       aria-label={t('week.statusFor', { name: item.task.title })}
       disabled={app.busy}
-      onchange={(event) =>
-        app.setEntryStatus(item.entry.id, (event.currentTarget as HTMLSelectElement).value as TaskStatus)}
+      onchange={(event) => changeStatus(item.entry, event.currentTarget as HTMLSelectElement)}
     >
       {#each TASK_STATUS_META as meta (meta.value)}
         <option value={meta.value} disabled={meta.value === 'done' && !canComplete}>{t(`status.${meta.value}`)}</option>
@@ -165,7 +174,7 @@
           class="grid h-full w-7 place-items-center rounded-l-md text-muted-foreground hover:bg-muted disabled:opacity-40"
           aria-label={t('week.removeRepeat', { name: item.task.title })}
           disabled={app.busy || !canComplete || app.entryCompletionCount(item.entry.id) <= 1}
-          onclick={() => app.removeEntryRepeat(item.entry.id)}
+          onclick={() => removeEntryRepeatGuarded(item.entry.id)}
         >
           <Minus class="size-3" />
         </button>
@@ -189,7 +198,7 @@
       class="size-10 text-muted-foreground"
       aria-label={t('week.removeFromWeek', { name: item.task.title })}
       disabled={app.busy}
-      onclick={() => app.removeEntry(item.entry.id)}
+      onclick={() => removeEntryGuarded(item.entry.id)}
     >
       <Trash2 class="size-4" />
     </Button>

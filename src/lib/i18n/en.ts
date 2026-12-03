@@ -591,7 +591,16 @@ export const en = {
   'error.authRequired': 'Authentication is required.',
   'error.generic': 'Something went wrong.',
   'common.loading': 'Loading',
-  'shell.defaultWorkspace': 'My workspace'
+  'shell.defaultWorkspace': 'My workspace',
+
+  'confirm.removeEntryTitle': 'Remove from this week?',
+  'confirm.undoTitle': 'Undo the completion?',
+  'confirm.undo': 'Undo',
+  'confirm.completionLoss': 'Completion records of “{name}” that will be permanently deleted: {completions} (with a note: {notes}).',
+  'confirm.removeRepeatTitle': 'Remove the last repeat?',
+  'confirm.repeatNoteLoss': 'Its note will be permanently deleted too: “{note}”',
+  'members.removeTitle': 'Remove {name}?',
+  'members.removeDescription': 'They lose access to this workspace. To bring them back you have to invite them again.'
 } as const;
 
 export type MessageKey = keyof typeof en;

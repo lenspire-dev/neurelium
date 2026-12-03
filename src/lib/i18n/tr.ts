@@ -592,5 +592,14 @@ export const tr: Record<MessageKey, string> = {
   'error.authRequired': 'Giriş yapman gerekiyor.',
   'error.generic': 'Bir şeyler ters gitti.',
   'common.loading': 'Yükleniyor',
-  'shell.defaultWorkspace': 'Çalışma alanım'
+  'shell.defaultWorkspace': 'Çalışma alanım',
+
+  'confirm.removeEntryTitle': 'Bu haftadan çıkarılsın mı?',
+  'confirm.undoTitle': 'Tamamlama geri alınsın mı?',
+  'confirm.undo': 'Geri al',
+  'confirm.completionLoss': '“{name}” için kalıcı olarak silinecek tamamlama kaydı: {completions} (notlu: {notes}).',
+  'confirm.removeRepeatTitle': 'Son tekrar silinsin mi?',
+  'confirm.repeatNoteLoss': 'Notu da kalıcı olarak silinecek: “{note}”',
+  'members.removeTitle': '{name} çıkarılsın mı?',
+  'members.removeDescription': 'Bu çalışma alanına erişimi kalkar. Geri almak için yeniden davet etmen gerekir.'
 };
