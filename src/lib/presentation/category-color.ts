@@ -17,89 +17,96 @@ export interface CategoryColorMeta {
   readonly ringClass: string;
 }
 
+// Softer than the stock palette: same hues, lower chroma, so dots and bars
+// read as labels rather than alerts in both themes.
 export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   amber: {
     key: 'amber',
     labelKey: 'color.amber',
-    dotClass: 'bg-amber-500 dark:bg-amber-400',
-    barClass: 'bg-amber-500 dark:bg-amber-400',
-    borderClass: 'border-l-amber-500/70 dark:border-l-amber-400/60',
-    softClass: 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300',
-    swatchClass: 'bg-amber-500',
-    ringClass: 'ring-amber-500 dark:ring-amber-400'
+    dotClass: 'bg-[oklch(0.66_0.12_75)] dark:bg-[oklch(0.74_0.1_75)]',
+    barClass: 'bg-[oklch(0.66_0.12_75)] dark:bg-[oklch(0.74_0.1_75)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_75)] dark:border-l-[oklch(0.74_0.1_75)]',
+    softClass:
+      'bg-[oklch(0.66_0.12_75/0.15)] text-[oklch(0.45_0.1_75)] dark:bg-[oklch(0.74_0.1_75/0.15)] dark:text-[oklch(0.84_0.07_75)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_75)] dark:bg-[oklch(0.74_0.1_75)]',
+    ringClass: 'ring-[oklch(0.66_0.12_75)] dark:ring-[oklch(0.74_0.1_75)]'
   },
   lime: {
     key: 'lime',
     labelKey: 'color.lime',
-    dotClass: 'bg-lime-500 dark:bg-lime-400',
-    barClass: 'bg-lime-500 dark:bg-lime-400',
-    borderClass: 'border-l-lime-500/70 dark:border-l-lime-400/60',
-    softClass: 'bg-lime-500/15 text-lime-700 dark:bg-lime-400/15 dark:text-lime-300',
-    swatchClass: 'bg-lime-500',
-    ringClass: 'ring-lime-500 dark:ring-lime-400'
+    dotClass: 'bg-[oklch(0.66_0.12_125)] dark:bg-[oklch(0.74_0.1_125)]',
+    barClass: 'bg-[oklch(0.66_0.12_125)] dark:bg-[oklch(0.74_0.1_125)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_125)] dark:border-l-[oklch(0.74_0.1_125)]',
+    softClass:
+      'bg-[oklch(0.66_0.12_125/0.15)] text-[oklch(0.45_0.1_125)] dark:bg-[oklch(0.74_0.1_125/0.15)] dark:text-[oklch(0.84_0.07_125)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_125)] dark:bg-[oklch(0.74_0.1_125)]',
+    ringClass: 'ring-[oklch(0.66_0.12_125)] dark:ring-[oklch(0.74_0.1_125)]'
   },
   emerald: {
     key: 'emerald',
     labelKey: 'color.emerald',
-    dotClass: 'bg-emerald-500 dark:bg-emerald-400',
-    barClass: 'bg-emerald-500 dark:bg-emerald-400',
-    borderClass: 'border-l-emerald-500/70 dark:border-l-emerald-400/60',
+    dotClass: 'bg-[oklch(0.66_0.12_160)] dark:bg-[oklch(0.74_0.1_160)]',
+    barClass: 'bg-[oklch(0.66_0.12_160)] dark:bg-[oklch(0.74_0.1_160)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_160)] dark:border-l-[oklch(0.74_0.1_160)]',
     softClass:
-      'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300',
-    swatchClass: 'bg-emerald-500',
-    ringClass: 'ring-emerald-500 dark:ring-emerald-400'
+      'bg-[oklch(0.66_0.12_160/0.15)] text-[oklch(0.45_0.1_160)] dark:bg-[oklch(0.74_0.1_160/0.15)] dark:text-[oklch(0.84_0.07_160)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_160)] dark:bg-[oklch(0.74_0.1_160)]',
+    ringClass: 'ring-[oklch(0.66_0.12_160)] dark:ring-[oklch(0.74_0.1_160)]'
   },
   teal: {
     key: 'teal',
     labelKey: 'color.teal',
-    dotClass: 'bg-teal-500 dark:bg-teal-400',
-    barClass: 'bg-teal-500 dark:bg-teal-400',
-    borderClass: 'border-l-teal-500/70 dark:border-l-teal-400/60',
-    softClass: 'bg-teal-500/15 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300',
-    swatchClass: 'bg-teal-500',
-    ringClass: 'ring-teal-500 dark:ring-teal-400'
+    dotClass: 'bg-[oklch(0.66_0.12_190)] dark:bg-[oklch(0.74_0.1_190)]',
+    barClass: 'bg-[oklch(0.66_0.12_190)] dark:bg-[oklch(0.74_0.1_190)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_190)] dark:border-l-[oklch(0.74_0.1_190)]',
+    softClass:
+      'bg-[oklch(0.66_0.12_190/0.15)] text-[oklch(0.45_0.1_190)] dark:bg-[oklch(0.74_0.1_190/0.15)] dark:text-[oklch(0.84_0.07_190)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_190)] dark:bg-[oklch(0.74_0.1_190)]',
+    ringClass: 'ring-[oklch(0.66_0.12_190)] dark:ring-[oklch(0.74_0.1_190)]'
   },
   sky: {
     key: 'sky',
     labelKey: 'color.sky',
-    dotClass: 'bg-sky-500 dark:bg-sky-400',
-    barClass: 'bg-sky-500 dark:bg-sky-400',
-    borderClass: 'border-l-sky-500/70 dark:border-l-sky-400/60',
-    softClass: 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300',
-    swatchClass: 'bg-sky-500',
-    ringClass: 'ring-sky-500 dark:ring-sky-400'
+    dotClass: 'bg-[oklch(0.66_0.12_235)] dark:bg-[oklch(0.74_0.1_235)]',
+    barClass: 'bg-[oklch(0.66_0.12_235)] dark:bg-[oklch(0.74_0.1_235)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_235)] dark:border-l-[oklch(0.74_0.1_235)]',
+    softClass:
+      'bg-[oklch(0.66_0.12_235/0.15)] text-[oklch(0.45_0.1_235)] dark:bg-[oklch(0.74_0.1_235/0.15)] dark:text-[oklch(0.84_0.07_235)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_235)] dark:bg-[oklch(0.74_0.1_235)]',
+    ringClass: 'ring-[oklch(0.66_0.12_235)] dark:ring-[oklch(0.74_0.1_235)]'
   },
   indigo: {
     key: 'indigo',
     labelKey: 'color.indigo',
-    dotClass: 'bg-indigo-500 dark:bg-indigo-400',
-    barClass: 'bg-indigo-500 dark:bg-indigo-400',
-    borderClass: 'border-l-indigo-500/70 dark:border-l-indigo-400/60',
+    dotClass: 'bg-[oklch(0.66_0.12_275)] dark:bg-[oklch(0.74_0.1_275)]',
+    barClass: 'bg-[oklch(0.66_0.12_275)] dark:bg-[oklch(0.74_0.1_275)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_275)] dark:border-l-[oklch(0.74_0.1_275)]',
     softClass:
-      'bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300',
-    swatchClass: 'bg-indigo-500',
-    ringClass: 'ring-indigo-500 dark:ring-indigo-400'
+      'bg-[oklch(0.66_0.12_275/0.15)] text-[oklch(0.45_0.1_275)] dark:bg-[oklch(0.74_0.1_275/0.15)] dark:text-[oklch(0.84_0.07_275)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_275)] dark:bg-[oklch(0.74_0.1_275)]',
+    ringClass: 'ring-[oklch(0.66_0.12_275)] dark:ring-[oklch(0.74_0.1_275)]'
   },
   violet: {
     key: 'violet',
     labelKey: 'color.violet',
-    dotClass: 'bg-violet-500 dark:bg-violet-400',
-    barClass: 'bg-violet-500 dark:bg-violet-400',
-    borderClass: 'border-l-violet-500/70 dark:border-l-violet-400/60',
+    dotClass: 'bg-[oklch(0.66_0.12_305)] dark:bg-[oklch(0.74_0.1_305)]',
+    barClass: 'bg-[oklch(0.66_0.12_305)] dark:bg-[oklch(0.74_0.1_305)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_305)] dark:border-l-[oklch(0.74_0.1_305)]',
     softClass:
-      'bg-violet-500/15 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300',
-    swatchClass: 'bg-violet-500',
-    ringClass: 'ring-violet-500 dark:ring-violet-400'
+      'bg-[oklch(0.66_0.12_305/0.15)] text-[oklch(0.45_0.1_305)] dark:bg-[oklch(0.74_0.1_305/0.15)] dark:text-[oklch(0.84_0.07_305)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_305)] dark:bg-[oklch(0.74_0.1_305)]',
+    ringClass: 'ring-[oklch(0.66_0.12_305)] dark:ring-[oklch(0.74_0.1_305)]'
   },
   pink: {
     key: 'pink',
     labelKey: 'color.pink',
-    dotClass: 'bg-pink-500 dark:bg-pink-400',
-    barClass: 'bg-pink-500 dark:bg-pink-400',
-    borderClass: 'border-l-pink-500/70 dark:border-l-pink-400/60',
-    softClass: 'bg-pink-500/15 text-pink-700 dark:bg-pink-400/15 dark:text-pink-300',
-    swatchClass: 'bg-pink-500',
-    ringClass: 'ring-pink-500 dark:ring-pink-400'
+    dotClass: 'bg-[oklch(0.66_0.12_350)] dark:bg-[oklch(0.74_0.1_350)]',
+    barClass: 'bg-[oklch(0.66_0.12_350)] dark:bg-[oklch(0.74_0.1_350)]',
+    borderClass: 'border-l-[oklch(0.66_0.12_350)] dark:border-l-[oklch(0.74_0.1_350)]',
+    softClass:
+      'bg-[oklch(0.66_0.12_350/0.15)] text-[oklch(0.45_0.1_350)] dark:bg-[oklch(0.74_0.1_350/0.15)] dark:text-[oklch(0.84_0.07_350)]',
+    swatchClass: 'bg-[oklch(0.66_0.12_350)] dark:bg-[oklch(0.74_0.1_350)]',
+    ringClass: 'ring-[oklch(0.66_0.12_350)] dark:ring-[oklch(0.74_0.1_350)]'
   }
 };
 

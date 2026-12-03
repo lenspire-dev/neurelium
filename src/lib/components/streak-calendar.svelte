@@ -11,9 +11,9 @@
 
   const tone: Record<CalendarOutcome, string> = {
     met: 'bg-moss',
-    missed: 'bg-primary/25',
+    missed: 'bg-destructive/30',
     pending: 'bg-shell/50',
-    skip: 'bg-muted',
+    skip: 'ring-1 ring-inset ring-border',
     future: 'border border-dashed border-border'
   };
   const LEGEND: readonly CalendarOutcome[] = ['met', 'missed', 'pending', 'skip'];

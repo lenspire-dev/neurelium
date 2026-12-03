@@ -28,32 +28,32 @@ export const WEIGHT_GRADE_META: readonly WeightGradeMeta[] = [
     labelKey: 'weight.2.label',
     descriptionKey: 'weight.2.description',
     color: 'emerald',
-    badgeClass: 'bg-primary/10 text-primary',
-    segmentClass: 'data-[selected=true]:border-primary/50 data-[selected=true]:bg-primary/10 data-[selected=true]:text-primary'
+    badgeClass: 'text-primary ring-1 ring-inset ring-primary/35',
+    segmentClass: 'data-[selected=true]:border-primary/50 data-[selected=true]:text-primary'
   },
   {
     value: 3,
     labelKey: 'weight.3.label',
     descriptionKey: 'weight.3.description',
     color: 'amber',
-    badgeClass: 'bg-primary/20 text-primary',
-    segmentClass: 'data-[selected=true]:border-primary data-[selected=true]:bg-primary/20 data-[selected=true]:text-primary'
+    badgeClass: 'bg-primary/15 text-primary',
+    segmentClass: 'data-[selected=true]:border-primary/60 data-[selected=true]:bg-primary/15 data-[selected=true]:text-primary'
   },
   {
     value: 4,
     labelKey: 'weight.4.label',
     descriptionKey: 'weight.4.description',
     color: 'orange',
-    badgeClass: 'bg-shell-muted text-shell-foreground dark:text-shell',
-    segmentClass: 'data-[selected=true]:border-shell data-[selected=true]:bg-shell-muted data-[selected=true]:text-shell-foreground dark:data-[selected=true]:text-shell'
+    badgeClass: 'bg-primary/35 text-foreground',
+    segmentClass: 'data-[selected=true]:border-primary data-[selected=true]:bg-primary/35 data-[selected=true]:text-foreground'
   },
   {
     value: 5,
     labelKey: 'weight.5.label',
     descriptionKey: 'weight.5.description',
     color: 'rose',
-    badgeClass: 'bg-shell text-shell-foreground',
-    segmentClass: 'data-[selected=true]:border-shell data-[selected=true]:bg-shell data-[selected=true]:text-shell-foreground'
+    badgeClass: 'bg-primary text-primary-foreground',
+    segmentClass: 'data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground'
   }
 ];
 
