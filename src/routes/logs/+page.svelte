@@ -24,7 +24,7 @@
   function taskTitle(log: { taskId: string; taskName: string | null }): string {
     const task = app.tasks.find((item) => item.id === log.taskId);
     return task === undefined
-      ? (log.taskName ?? 'Deleted task')
+      ? (log.taskName ?? t('logs.deletedTask'))
       : taskDisplayName(task, app.topicForTask(task));
   }
 
@@ -104,21 +104,21 @@
   });
 </script>
 
-<svelte:head><title>Activity · Neurelium</title></svelte:head>
+<svelte:head><title>{t('logs.title')} · Neurelium</title></svelte:head>
 
 <div class="space-y-5">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-3xl font-bold tracking-tight">Activity</h1>
+      <h1 class="text-3xl font-bold tracking-tight">{t('logs.title')}</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         {#if activityMode === 'completions'}
-          {logs.length} completions shown · {weekCount} this week
+          {t('logs.completionsShown', { n: logs.length, week: weekCount })}
         {:else}
-          {events.length} changes shown
+          {t('logs.changesShown', { n: events.length })}
         {/if}
       </p>
     </div>
-    <div class="flex rounded-full bg-muted p-1" role="group" aria-label="Activity type">
+    <div class="flex rounded-full bg-muted p-1" role="group" aria-label={t('logs.type')}>
       <button
         type="button"
         class="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold {activityMode ===
@@ -128,7 +128,7 @@
         aria-pressed={activityMode === 'completions'}
         onclick={() => (activityMode = 'completions')}
       >
-        <ListChecks class="size-3.5" /> Completions
+        <ListChecks class="size-3.5" /> {t('logs.completions')}
       </button>
       <button
         type="button"
@@ -139,38 +139,38 @@
         aria-pressed={activityMode === 'changes'}
         onclick={() => (activityMode = 'changes')}
       >
-        <History class="size-3.5" /> Changes
+        <History class="size-3.5" /> {t('logs.changes')}
       </button>
     </div>
   </header>
 
   {#if activityMode === 'completions'}
     <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">Sort & filter</span>
+      <span class="px-1 text-xs font-medium text-muted-foreground">{t('logs.sortFilter')}</span>
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Sort activity"
+        aria-label={t('logs.sort')}
         bind:value={activitySort}
       >
-        <option value="completed-desc">Newest completion</option>
-        <option value="completed-asc">Oldest completion</option>
-        <option value="recorded">Recently recorded</option>
-        <option value="task">Task title</option>
+        <option value="completed-desc">{t('logs.newest')}</option>
+        <option value="completed-asc">{t('logs.oldest')}</option>
+        <option value="recorded">{t('logs.recorded')}</option>
+        <option value="task">{t('logs.byTitle')}</option>
       </select>
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Filter activity by topic"
+        aria-label={t('logs.filterTopic')}
         bind:value={topicFilter}
       >
-        <option value="all">All topics</option>
+        <option value="all">{t('logs.allTopics')}</option>
         {#each topicChoices as topic (topic.id)}
           <option value={topic.id}>{topic.name}</option>
         {/each}
       </select>
       <Input
         class="h-10 w-44"
-        aria-label="Search completed tasks"
-        placeholder="Search tasks"
+        aria-label={t('logs.searchTasksLabel')}
+        placeholder={t('logs.searchTasks')}
         bind:value={logQuery}
       />
     </div>
@@ -180,7 +180,7 @@
         {#each groups as [date, entries] (date)}
           <section>
             <h2 class="sticky top-[calc(3.5rem_+_env(safe-area-inset-top))] z-10 bg-background/90 py-2 text-xs font-semibold text-muted-foreground backdrop-blur md:top-0">
-              {date === app.today ? 'Today' : formatLongDate(date)} · {entries.length}
+              {date === app.today ? t('plan.today') : formatLongDate(date)} · {entries.length}
             </h2>
             <ul class="divide-y surface-sm px-3">
               {#each entries as log (log.id)}
@@ -195,7 +195,7 @@
                       {logCategoryName(log)}{log.note ? ` · ${log.note}` : ''}
                     </p>
                     <p class="truncate text-[11px] text-muted-foreground">
-                      Recorded {formatTimestamp(log.createdAt)}
+                      {t('logs.recordedAt', { date: formatTimestamp(log.createdAt) })}
                     </p>
                   </div>
                   <time class="shrink-0 text-xs text-muted-foreground" datetime={date}>
@@ -211,27 +211,27 @@
       <div class="surface-dashed p-8 text-center">
         <History class="mx-auto size-8 text-muted-foreground" />
         <h2 class="mt-3 text-base font-semibold">
-          {app.activityLogs.length === 0 ? 'No activity yet' : 'No activity matches the filters'}
+          {t(app.activityLogs.length === 0 ? 'logs.empty' : 'logs.noMatch')}
         </h2>
         <p class="mt-1 text-sm text-muted-foreground">
           {app.activityLogs.length === 0
-            ? 'Completed tasks show up here, grouped by day.'
-            : 'Clear the search or choose a different topic.'}
+            ? t('logs.emptyHint')
+            : t('logs.noMatchHint')}
         </p>
         {#if app.activityLogs.length === 0}
           <a href="/tasks" class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
-            Plan this week
+            {t('turtle.planWeek')}
           </a>
         {/if}
       </div>
     {/if}
   {:else}
     <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">Find a change</span>
+      <span class="px-1 text-xs font-medium text-muted-foreground">{t('logs.findChange')}</span>
       <Input
         class="h-10 w-64"
-        aria-label="Search workspace changes"
-        placeholder="Search name, person, or action"
+        aria-label={t('logs.searchChangesLabel')}
+        placeholder={t('logs.searchChanges')}
         bind:value={changeQuery}
       />
     </div>
@@ -267,12 +267,12 @@
       <div class="surface-dashed p-8 text-center">
         <History class="mx-auto size-8 text-muted-foreground" />
         <h2 class="mt-3 text-base font-semibold">
-          {app.activityEvents.length === 0 ? 'No changes yet' : 'No changes match the search'}
+          {t(app.activityEvents.length === 0 ? 'logs.noChanges' : 'logs.noChangeMatch')}
         </h2>
         <p class="mt-1 text-sm text-muted-foreground">
           {app.activityEvents.length === 0
-            ? 'Edits, scheduling, and completions are recorded here.'
-            : 'Try a different name or action.'}
+            ? t('logs.noChangesHint')
+            : t('logs.noChangeMatchHint')}
         </p>
       </div>
     {/if}

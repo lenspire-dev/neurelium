@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
@@ -20,7 +20,7 @@
     planDetails(app.plan?.limits ?? PLAN_LIMITS[resolvePlan(labels)])
   );
   let expiresAt = $derived(
-    app.plan?.expiresAt ? new Date(app.plan.expiresAt).toLocaleDateString() : null
+    app.plan?.expiresAt ? new Date(app.plan.expiresAt).toLocaleDateString(i18n.tag) : null
   );
 
   onMount(() => {
@@ -46,13 +46,13 @@
     event.preventDefault();
     resetMessages();
     if (name.trim() === '') {
-      localError = 'Name is required.';
+      localError = t('account.nameRequired');
       return;
     }
     await app.updateName(name);
     if (app.error === null) {
       name = app.user?.name ?? name.trim();
-      success = 'Name updated.';
+      success = t('account.nameUpdated');
     }
   }
 
@@ -60,18 +60,18 @@
     event.preventDefault();
     resetMessages();
     if (!email.includes('@')) {
-      localError = 'Enter a valid email address.';
+      localError = t('account.invalidEmail');
       return;
     }
     if (emailPassword === '') {
-      localError = 'Enter your current password to change your email.';
+      localError = t('account.passwordForEmail');
       return;
     }
     await app.updateEmail(email, emailPassword);
     if (app.error === null) {
       email = app.user?.email ?? email.trim();
       emailPassword = '';
-      success = 'Email updated.';
+      success = t('account.emailUpdated');
     }
   }
 
@@ -79,15 +79,15 @@
     event.preventDefault();
     resetMessages();
     if (newPassword.length < 8) {
-      localError = 'New password must be at least 8 characters.';
+      localError = t('account.passwordShort');
       return;
     }
     if (newPassword !== confirmPassword) {
-      localError = 'New passwords do not match.';
+      localError = t('account.passwordMismatch');
       return;
     }
     if (currentPassword === '') {
-      localError = 'Enter your current password.';
+      localError = t('account.enterPassword');
       return;
     }
     await app.updatePassword(newPassword, currentPassword);
@@ -95,27 +95,27 @@
       currentPassword = '';
       newPassword = '';
       confirmPassword = '';
-      success = 'Password updated.';
+      success = t('account.passwordUpdated');
     }
   }
 
   async function signOutEverywhere() {
     const confirmed = await askConfirm({
-      title: 'Sign out everywhere?',
-      description: 'This ends every active session, including this one.',
-      confirmLabel: 'Sign out everywhere',
+      title: t('account.signOutTitle'),
+      description: t('account.signOutBody'),
+      confirmLabel: t('account.signOutEverywhere'),
       destructive: true
     });
     if (confirmed) await app.signOutEverywhere();
   }
 </script>
 
-<svelte:head><title>Account · Neurelium</title></svelte:head>
+<svelte:head><title>{t('shell.account')} · Neurelium</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-5">
   <header>
-    <h1 class="text-3xl font-bold tracking-tight">Account</h1>
-    <p class="mt-1 text-sm text-muted-foreground">Manage your sign-in details and sessions.</p>
+    <h1 class="text-3xl font-bold tracking-tight">{t('shell.account')}</h1>
+    <p class="mt-1 text-sm text-muted-foreground">{t('account.subtitle')}</p>
   </header>
 
   {#if localError}
@@ -135,14 +135,14 @@
         <BadgeCheck class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Plan</h2>
+        <h2 class="text-sm font-semibold">{t('account.plan')}</h2>
         <p class="text-xs text-muted-foreground">
           {#if expiresAt}
-            Active until {expiresAt}
+            {t('account.activeUntil', { date: expiresAt })}
           {:else if app.plan?.source === 'subscription'}
-            No active subscription.
+            {t('account.noSubscription')}
           {:else}
-            Assigned by Neurelium.
+            {t('account.assigned')}
           {/if}
         </p>
       </div>
@@ -166,16 +166,16 @@
         <UserRound class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Profile</h2>
-        <p class="text-xs text-muted-foreground">Your display name.</p>
+        <h2 class="text-sm font-semibold">{t('account.profile')}</h2>
+        <p class="text-xs text-muted-foreground">{t('account.profileHint')}</p>
       </div>
     </div>
     <form class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onsubmit={saveName}>
       <div class="min-w-0 flex-1 space-y-2">
-        <Label for="account-name">Name</Label>
-        <Input id="account-name" bind:value={name} autocomplete="name" placeholder="Your name" />
+        <Label for="account-name">{t('field.name')}</Label>
+        <Input id="account-name" bind:value={name} autocomplete="name" placeholder={t('account.namePlaceholder')} />
       </div>
-      <Button type="submit" disabled={app.busy}>Save name</Button>
+      <Button type="submit" disabled={app.busy}>{t('account.saveName')}</Button>
     </form>
   </section>
 
@@ -185,23 +185,23 @@
         <Mail class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Email</h2>
-        <p class="text-xs text-muted-foreground">Changing your email requires your current password.</p>
+        <h2 class="text-sm font-semibold">{t('field.email')}</h2>
+        <p class="text-xs text-muted-foreground">{t('account.emailHint')}</p>
       </div>
     </div>
     <form class="mt-4 space-y-3" onsubmit={saveEmail}>
       <div class="space-y-2">
-        <Label for="account-email">Email</Label>
+        <Label for="account-email">{t('field.email')}</Label>
         <Input
           id="account-email"
           type="email"
           bind:value={email}
           autocomplete="email"
-          placeholder="you@example.com"
+          placeholder={t('account.emailPlaceholder')}
         />
       </div>
       <div class="space-y-2">
-        <Label for="account-email-password">Current password</Label>
+        <Label for="account-email-password">{t('account.currentPassword')}</Label>
         <Input
           id="account-email-password"
           type="password"
@@ -209,7 +209,7 @@
           autocomplete="current-password"
         />
       </div>
-      <Button type="submit" disabled={app.busy}>Save email</Button>
+      <Button type="submit" disabled={app.busy}>{t('account.saveEmail')}</Button>
     </form>
   </section>
 
@@ -219,13 +219,13 @@
         <KeyRound class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Password</h2>
-        <p class="text-xs text-muted-foreground">Use at least 8 characters.</p>
+        <h2 class="text-sm font-semibold">{t('field.password')}</h2>
+        <p class="text-xs text-muted-foreground">{t('account.passwordHint')}</p>
       </div>
     </div>
     <form class="mt-4 space-y-3" onsubmit={savePassword}>
       <div class="space-y-2">
-        <Label for="account-current-password">Current password</Label>
+        <Label for="account-current-password">{t('account.currentPassword')}</Label>
         <Input
           id="account-current-password"
           type="password"
@@ -235,7 +235,7 @@
       </div>
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="space-y-2">
-          <Label for="account-new-password">New password</Label>
+          <Label for="account-new-password">{t('account.newPassword')}</Label>
           <Input
             id="account-new-password"
             type="password"
@@ -244,7 +244,7 @@
           />
         </div>
         <div class="space-y-2">
-          <Label for="account-confirm-password">Confirm new password</Label>
+          <Label for="account-confirm-password">{t('account.confirmNewPassword')}</Label>
           <Input
             id="account-confirm-password"
             type="password"
@@ -253,7 +253,7 @@
           />
         </div>
       </div>
-      <Button type="submit" disabled={app.busy}>Update password</Button>
+      <Button type="submit" disabled={app.busy}>{t('account.updatePassword')}</Button>
     </form>
   </section>
 
@@ -264,12 +264,12 @@
           <LogOut class="size-5" />
         </span>
         <div>
-          <h2 class="text-sm font-semibold">Sessions</h2>
-          <p class="text-xs text-muted-foreground">End every signed-in device.</p>
+          <h2 class="text-sm font-semibold">{t('account.sessions')}</h2>
+          <p class="text-xs text-muted-foreground">{t('account.sessionsHint')}</p>
         </div>
       </div>
       <Button variant="outline" onclick={signOutEverywhere} disabled={app.busy}>
-        Sign out everywhere
+        {t('account.signOutEverywhere')}
       </Button>
     </div>
   </section>

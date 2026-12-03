@@ -59,9 +59,9 @@
 
   async function resetPreferences() {
     const confirmed = await askConfirm({
-      title: 'Reset local preferences?',
-      description: 'This resets the theme and active workspace on this device.',
-      confirmLabel: 'Reset',
+      title: t('settings.resetTitle'),
+      description: t('settings.resetBody'),
+      confirmLabel: t('common.reset'),
       destructive: true
     });
     if (!confirmed) return;
@@ -81,10 +81,9 @@
   }) {
     if (app.workspace === null) return;
     const confirmed = await askConfirm({
-      title: `Make ${member.name || member.email} the owner?`,
-      description:
-        'You will become an admin and can no longer change members or delete the workspace.',
-      confirmLabel: 'Transfer ownership',
+      title: t('settings.transferTitle', { name: member.name || member.email }),
+      description: t('settings.transferBody'),
+      confirmLabel: t('settings.transferConfirm'),
       destructive: true
     });
     if (confirmed) await app.transferOwnership(member.userId);
@@ -93,10 +92,9 @@
   async function deleteWorkspace() {
     if (app.workspace === null) return;
     const confirmed = await askConfirm({
-      title: `Delete “${app.workspace.name}”?`,
-      description:
-        'This permanently deletes the workspace, its categories, tasks, week plans, logs, and members.',
-      confirmLabel: 'Delete workspace',
+      title: t('settings.deleteTitle', { name: app.workspace.name }),
+      description: t('settings.deleteBody'),
+      confirmLabel: t('settings.deleteWorkspace'),
       destructive: true
     });
     if (confirmed) await app.deleteWorkspace();
@@ -111,7 +109,7 @@
 <div class="mx-auto max-w-2xl space-y-5">
   <header>
     <h1 class="text-3xl font-bold tracking-tight">{t('shell.settings')}</h1>
-    <p class="mt-1 text-sm text-muted-foreground">Workspace, members, and appearance.</p>
+    <p class="mt-1 text-sm text-muted-foreground">{t('settings.subtitle')}</p>
   </header>
 
   <section class="surface p-4 sm:p-5">
@@ -120,20 +118,20 @@
         <Settings class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Workspace</h2>
+        <h2 class="text-sm font-semibold">{t('shell.workspace')}</h2>
         <p class="text-xs text-muted-foreground">
-          {app.workspace?.name ?? 'No workspace selected'}
+          {app.workspace?.name ?? t('settings.noWorkspace')}
         </p>
       </div>
     </div>
 
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <div class="sm:col-span-2 space-y-2">
-        <Label for="workspace-name">Name</Label>
+        <Label for="workspace-name">{t('field.name')}</Label>
         <Input id="workspace-name" bind:value={workspaceName} maxlength={80} />
       </div>
       <div class="space-y-2">
-        <Label for="daily-target">Daily target (% of the week)</Label>
+        <Label for="daily-target">{t('settings.dailyTarget')}</Label>
         <Input
           id="daily-target"
           type="number"
@@ -145,34 +143,34 @@
           disabled={app.workspaceRole !== 'owner'}
         />
         <p class="text-xs text-muted-foreground">
-          Cumulative: by day N of the week, N × this share of the planned weight should be done.
+          {t('settings.dailyTargetHint')}
         </p>
       </div>
       <div class="sm:col-span-2">
-        <p class="text-xs text-muted-foreground">Weeks start on Monday.</p>
+        <p class="text-xs text-muted-foreground">{t('settings.weekStart')}</p>
       </div>
       <div class="sm:col-span-2 space-y-2">
-        <Label for="override-mode">Category status overrides</Label>
+        <Label for="override-mode">{t('settings.overrides')}</Label>
         <select
           id="override-mode"
           class={selectClass}
           bind:value={categoryOverrideMode}
         >
-          <option value="any">Allow any manual status</option>
-          <option value="done_only">Only allow manual “Done”</option>
+          <option value="any">{t('settings.overrideAny')}</option>
+          <option value="done_only">{t('settings.overrideDone')}</option>
         </select>
       </div>
     </div>
 
     <div class="mt-4 flex items-center justify-end gap-3">
       {#if app.workspaceRole !== 'owner'}
-        <p class="text-xs text-muted-foreground">Only the owner can edit workspace settings.</p>
+        <p class="text-xs text-muted-foreground">{t('settings.ownerOnly')}</p>
       {/if}
       <Button
         onclick={saveWorkspace}
         disabled={app.busy || app.workspace === null || app.workspaceRole !== 'owner'}
       >
-        Save workspace
+        {t('settings.saveWorkspace')}
       </Button>
     </div>
   </section>
@@ -183,18 +181,18 @@
         <Users class="size-5" />
       </span>
       <div>
-        <h2 class="text-sm font-semibold">Members</h2>
+        <h2 class="text-sm font-semibold">{t('members.title')}</h2>
         <p class="text-xs text-muted-foreground">
-          Share this workspace. The owner can invite and change roles.
+          {t('members.hint')}
         </p>
       </div>
     </div>
 
     <div class="mt-4 space-y-2">
       {#if app.membersLoading && app.members.length === 0}
-        <p class="text-sm text-muted-foreground">Loading members…</p>
+        <p class="text-sm text-muted-foreground">{t('members.loading')}</p>
       {:else if app.members.length === 0}
-        <p class="text-sm text-muted-foreground">No members loaded.</p>
+        <p class="text-sm text-muted-foreground">{t('members.empty')}</p>
       {:else}
         {#each app.members as member (member.membershipId)}
           <div
@@ -204,12 +202,12 @@
               <p class="truncate text-sm font-medium">
                 {member.name}
                 {#if member.userId === app.user?.id}
-                  <span class="text-muted-foreground">(you)</span>
+                  <span class="text-muted-foreground">{t('members.you')}</span>
                 {/if}
               </p>
               <p class="truncate text-xs text-muted-foreground">
                 {member.email}
-                {#if member.invited} · Invitation pending{/if}
+                {#if member.invited} · {t('members.pending')}{/if}
               </p>
             </div>
             <div class="flex items-center gap-2">
@@ -226,10 +224,10 @@
                       >
                     )}
                 >
-                  <option value="admin">Admin</option>
-                  <option value="member">Member</option>
-                  <option value="learner">Learner</option>
-                  <option value="viewer">Viewer</option>
+                  <option value="admin">{t('role.admin')}</option>
+                  <option value="member">{t('role.member')}</option>
+                  <option value="learner">{t('role.learner')}</option>
+                  <option value="viewer">{t('role.viewer')}</option>
                 </select>
                 {#if member.userId !== app.user?.id}
                   <Button
@@ -237,7 +235,7 @@
                     size="sm"
                     onclick={() => transferOwnership(member)}
                   >
-                    Make owner
+                    {t('members.makeOwner')}
                   </Button>
                 {/if}
                 <Button
@@ -245,10 +243,10 @@
                   size="sm"
                   onclick={() => app.removeMember(member.membershipId)}
                 >
-                  Remove
+                  {t('members.remove')}
                 </Button>
               {:else}
-                <span class="text-xs font-medium capitalize">{member.role}</span>
+                <span class="text-xs font-medium">{t(`role.${member.role}`)}</span>
               {/if}
             </div>
           </div>
@@ -259,32 +257,32 @@
     {#if app.workspaceRole === 'owner'}
       <div class="mt-4 grid gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-[1fr_auto_auto]">
         <div class="space-y-2">
-          <Label for="invite-email">Invite by email</Label>
+          <Label for="invite-email">{t('members.inviteByEmail')}</Label>
           <Input
             id="invite-email"
             type="email"
             bind:value={inviteEmail}
-            placeholder="teammate@example.com"
+            placeholder={t('members.invitePlaceholder')}
           />
         </div>
         <div class="space-y-2">
-          <Label for="invite-role">Role</Label>
+          <Label for="invite-role">{t('field.role')}</Label>
           <select id="invite-role" class={selectClass} bind:value={inviteRole}>
-            <option value="admin">Admin</option>
-            <option value="member">Member</option>
-            <option value="learner">Learner (complete tasks only)</option>
-            <option value="viewer">Viewer</option>
+            <option value="admin">{t('role.admin')}</option>
+            <option value="member">{t('role.member')}</option>
+            <option value="learner">{t('members.learnerOption')}</option>
+            <option value="viewer">{t('role.viewer')}</option>
           </select>
         </div>
         <div class="flex items-end">
           <Button onclick={invite} disabled={app.busy || inviteEmail.trim() === ''}>
-            <UserPlus class="size-4" /> Invite
+            <UserPlus class="size-4" /> {t('members.invite')}
           </Button>
         </div>
       </div>
     {:else}
       <p class="mt-4 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-        Only the workspace owner can invite people. Admins can edit workspace content.
+        {t('members.inviteOwnerOnly')}
       </p>
     {/if}
   </section>
@@ -320,14 +318,14 @@
   <section class="surface p-4 sm:p-5">
     <div class="flex items-center justify-between gap-3">
       <div>
-        <h2 class="text-sm font-semibold">Account</h2>
-        <p class="mt-1 text-xs text-muted-foreground">Profile, email, password, sessions.</p>
+        <h2 class="text-sm font-semibold">{t('shell.account')}</h2>
+        <p class="mt-1 text-xs text-muted-foreground">{t('settings.accountHint')}</p>
       </div>
       <a
         href="/account"
         class="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
       >
-        <UserRound class="size-4" /> Account
+        <UserRound class="size-4" /> {t('shell.account')}
         <ChevronRight class="size-4" />
       </a>
     </div>
@@ -337,13 +335,13 @@
     <section class="surface ring-1 ring-destructive/30 p-4 sm:p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-sm font-semibold text-destructive">Delete workspace</h2>
+          <h2 class="text-sm font-semibold text-destructive">{t('settings.deleteWorkspace')}</h2>
           <p class="mt-1 text-xs text-muted-foreground">
-            Permanently removes this workspace and all of its data.
+            {t('settings.deleteHint')}
           </p>
         </div>
         <Button variant="destructive" onclick={deleteWorkspace} disabled={app.busy}>
-          <Trash2 class="size-4" /> Delete
+          <Trash2 class="size-4" /> {t('common.delete')}
         </Button>
       </div>
     </section>
@@ -352,11 +350,11 @@
   <section class="surface p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-sm font-semibold">Local preferences</h2>
-        <p class="mt-1 text-xs text-muted-foreground">Stored only on this device.</p>
+        <h2 class="text-sm font-semibold">{t('settings.local')}</h2>
+        <p class="mt-1 text-xs text-muted-foreground">{t('settings.localHint')}</p>
       </div>
       <Button variant="outline" onclick={resetPreferences}>
-        <RotateCcw class="size-4" /> Reset
+        <RotateCcw class="size-4" /> {t('common.reset')}
       </Button>
     </div>
   </section>

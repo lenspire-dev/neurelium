@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -25,7 +26,7 @@
     event.preventDefault();
     formError = null;
     if (mode === 'sign-up' && password !== confirmPassword) {
-      formError = 'Passwords do not match.';
+      formError = t('login.mismatch');
       return;
     }
     if (mode === 'sign-in') {
@@ -42,7 +43,7 @@
       <TurtleMascot mood="cheer" class="mx-auto mb-2 size-28" />
       <h1 class="text-4xl font-bold tracking-tight">Neurelium</h1>
       <p class="mt-1 text-sm text-muted-foreground">
-        Plan the week. Build the milestone.
+        {t('login.tagline')}
       </p>
     </div>
 
@@ -56,7 +57,7 @@
             : 'text-muted-foreground'}"
           onclick={() => setMode('sign-in')}
         >
-          Sign in
+          {t('login.signIn')}
         </button>
         <button
           type="button"
@@ -66,19 +67,19 @@
             : 'text-muted-foreground'}"
           onclick={() => setMode('sign-up')}
         >
-          Create account
+          {t('login.signUp')}
         </button>
       </div>
 
       <form class="space-y-4" onsubmit={submit}>
         {#if mode === 'sign-up'}
           <div class="space-y-2">
-            <Label for="name">Name</Label>
+            <Label for="name">{t('field.name')}</Label>
             <Input id="name" bind:value={name} autocomplete="name" class="h-11" required />
           </div>
         {/if}
         <div class="space-y-2">
-          <Label for="email">Email</Label>
+          <Label for="email">{t('field.email')}</Label>
           <Input
             id="email"
             type="email"
@@ -89,7 +90,7 @@
           />
         </div>
         <div class="space-y-2">
-          <Label for="password">Password</Label>
+          <Label for="password">{t('field.password')}</Label>
           <div class="relative">
             <Input
               id="password"
@@ -103,7 +104,7 @@
             <button
               type="button"
               class="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-label={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
               aria-pressed={showPassword}
               onclick={() => (showPassword = !showPassword)}
             >
@@ -113,7 +114,7 @@
         </div>
         {#if mode === 'sign-up'}
           <div class="space-y-2">
-            <Label for="confirm-password">Confirm password</Label>
+            <Label for="confirm-password">{t('login.confirmPassword')}</Label>
             <Input
               id="confirm-password"
               type={showPassword ? 'text' : 'password'}
@@ -136,7 +137,7 @@
           {#if app.busy}
             <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
           {/if}
-          {mode === 'sign-in' ? 'Sign in' : 'Create account'}
+          {t(mode === 'sign-in' ? 'login.signIn' : 'login.signUp')}
         </Button>
       </form>
     </div>
@@ -146,7 +147,7 @@
     </div>
 
     <p class="mt-6 text-center text-xs text-muted-foreground">
-      Installable. Mobile-first. Your workspace stays private.
+      {t('login.footer')}
     </p>
   </div>
 </div>
