@@ -15,7 +15,7 @@
   } from '#lib/presentation/activity-event.js';
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
   import { activityDetailText } from '#lib/presentation/activity-detail.js';
-  import { History, ListChecks } from '@lucide/svelte';
+  import { History, ListChecks, NotebookPen } from '@lucide/svelte';
 
   let activityMode = $state<'completions' | 'changes'>('completions');
   let activitySort = $state<'completed-desc' | 'completed-asc' | 'recorded' | 'task'>(
@@ -30,6 +30,15 @@
     return task === undefined
       ? (log.taskName ?? t('logs.deletedTask'))
       : taskDisplayName(task, app.topicForTask(task));
+  }
+
+  /** True when the completion was entered on a later day than it happened. */
+  function loggedLater(log: { completedDate: string; createdAt: string }): boolean {
+    const created = new Date(log.createdAt);
+    if (Number.isNaN(created.getTime())) return false;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const local = `${created.getFullYear()}-${pad(created.getMonth() + 1)}-${pad(created.getDate())}`;
+    return local > log.completedDate;
   }
 
   function logCategoryName(log: { taskId: string; categoryName: string | null }): string {
@@ -134,34 +143,27 @@
   />
 
   {#if activityMode === 'completions'}
-    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">{t('logs.sortFilter')}</span>
-      <select
-        class="select-field-sm"
-        aria-label={t('logs.sort')}
-        bind:value={activitySort}
-      >
-        <option value="completed-desc">{t('logs.newest')}</option>
-        <option value="completed-asc">{t('logs.oldest')}</option>
-        <option value="recorded">{t('logs.recorded')}</option>
-        <option value="task">{t('logs.byTitle')}</option>
-      </select>
-      <select
-        class="select-field-sm"
-        aria-label={t('logs.filterTopic')}
-        bind:value={topicFilter}
-      >
-        <option value="all">{t('logs.allTopics')}</option>
-        {#each topicChoices as topic (topic.id)}
-          <option value={topic.id}>{topic.name}</option>
-        {/each}
-      </select>
+    <div class="grid gap-2 surface-sm p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
       <Input
-        class="h-10 w-44"
+        class="h-10 w-full"
         aria-label={t('logs.searchTasksLabel')}
         placeholder={t('logs.searchTasks')}
         bind:value={logQuery}
       />
+      <div class="grid grid-cols-2 gap-2 sm:contents">
+        <select class="select-field-sm" aria-label={t('logs.sort')} bind:value={activitySort}>
+          <option value="completed-desc">{t('logs.newest')}</option>
+          <option value="completed-asc">{t('logs.oldest')}</option>
+          <option value="recorded">{t('logs.recorded')}</option>
+          <option value="task">{t('logs.byTitle')}</option>
+        </select>
+        <select class="select-field-sm" aria-label={t('logs.filterTopic')} bind:value={topicFilter}>
+          <option value="all">{t('logs.allTopics')}</option>
+          {#each topicChoices as topic (topic.id)}
+            <option value={topic.id}>{topic.name}</option>
+          {/each}
+        </select>
+      </div>
     </div>
 
     {#if groups.length > 0}
@@ -173,23 +175,22 @@
             </h2>
             <ul class="divide-y surface-sm px-3">
               {#each entries as log (log.id)}
-                <li class="flex min-h-12 items-center gap-3 py-2">
+                <li class="flex min-h-12 items-start gap-3 py-2.5">
                   <span
-                    class="size-2 shrink-0 rounded-full {taskColor(log.taskId).dotClass}"
+                    class="mt-1.5 size-2 shrink-0 rounded-full {taskColor(log.taskId).dotClass}"
                     aria-hidden="true"
                   ></span>
                   <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium">{taskTitle(log)}</p>
+                    <p class="line-clamp-2 text-sm font-medium">{taskTitle(log)}</p>
                     <p class="truncate text-xs text-muted-foreground">
-                      {logCategoryName(log)}{log.note ? ` · ${log.note}` : ''}
+                      {logCategoryName(log)}{#if loggedLater(log)} · {t('logs.recordedAt', { date: formatTimestamp(log.createdAt) })}{/if}
                     </p>
-                    <p class="truncate text-[11px] text-muted-foreground">
-                      {t('logs.recordedAt', { date: formatTimestamp(log.createdAt) })}
-                    </p>
+                    {#if log.note}
+                      <p class="mt-1 flex gap-1.5 text-xs text-muted-foreground">
+                        <NotebookPen class="mt-0.5 size-3 shrink-0" aria-hidden="true" />“{log.note}”
+                      </p>
+                    {/if}
                   </div>
-                  <time class="shrink-0 text-xs text-muted-foreground" datetime={date}>
-                    {formatDate(date)}
-                  </time>
                 </li>
               {/each}
             </ul>
@@ -213,10 +214,9 @@
       </div>
     {/if}
   {:else}
-    <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">{t('logs.findChange')}</span>
+    <div class="surface-sm p-2">
       <Input
-        class="h-10 w-64"
+        class="h-10 w-full"
         aria-label={t('logs.searchChangesLabel')}
         placeholder={t('logs.searchChanges')}
         bind:value={changeQuery}

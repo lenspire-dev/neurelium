@@ -69,7 +69,7 @@
     </section>
   </div>
 
-  <div class="grid gap-4 lg:grid-cols-2">
+  <div class="grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
     <section class="surface p-4" aria-labelledby="streak-title">
       <h2 id="streak-title" class="mb-3 text-sm font-semibold">{t('streak.calendar')}</h2>
       <StreakCalendar />

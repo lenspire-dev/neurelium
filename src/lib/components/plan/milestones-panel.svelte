@@ -30,7 +30,7 @@
   } from '#lib/domain/models/identifiers.js';
   import type { Milestone, MilestoneScope } from '#lib/domain/models/analytics.js';
   import { cn } from '#lib/utils.js';
-  import { Check, Flag, Plus, Target } from '@lucide/svelte';
+  import { Check, Flag, Plus, Target, CornerDownRight } from '@lucide/svelte';
 
   let dialogOpen = $state(false);
   let editing = $state<Milestone | null>(null);
@@ -303,6 +303,9 @@
                     <span class="grid size-4 shrink-0 place-items-center">
                       {#if scopeId === row.category.id}<Check class="size-4" />{/if}
                     </span>
+                    {#if row.depth > 0}
+                      <CornerDownRight class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    {/if}
                     {#if row.category.icon !== null}
                       <span aria-hidden="true">{row.category.icon}</span>
                     {/if}
