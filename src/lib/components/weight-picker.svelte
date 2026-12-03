@@ -6,7 +6,7 @@
 
   let {
     value = $bindable(DEFAULT_WEIGHT_GRADE),
-    label = 'Weight',
+    label,
     disabled = false
   }: {
     value?: WeightGrade;
@@ -15,11 +15,12 @@
   } = $props();
 
   let selected = $derived(weightMeta(value));
+  let heading = $derived(label ?? t('quickAdd.weight'));
 </script>
 
 <fieldset class="space-y-2" {disabled}>
-  <legend class="text-sm font-medium">{label}</legend>
-  <div class="grid grid-cols-5 gap-1.5" role="group" aria-label={label}>
+  <legend class="text-sm font-medium">{heading}</legend>
+  <div class="grid grid-cols-5 gap-1.5" role="group" aria-label={heading}>
     {#each WEIGHT_GRADE_META as grade (grade.value)}
       <button
         type="button"

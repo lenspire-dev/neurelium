@@ -11,8 +11,8 @@ interface ConfirmState {
 }
 
 const defaults: ConfirmOptions = {
-  title: 'Are you sure?',
-  description: 'This action cannot be undone.'
+  title: '',
+  description: ''
 };
 
 export const confirmState = $state<ConfirmState>({ open: false, options: defaults });

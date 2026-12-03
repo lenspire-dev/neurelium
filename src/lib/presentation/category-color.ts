@@ -4,10 +4,11 @@ import {
 } from '#lib/domain/models/category-color.js';
 import type { Category } from '#lib/domain/models/hierarchy.js';
 import type { CategoryId } from '#lib/domain/models/identifiers.js';
+import type { MessageKey } from '#lib/i18n/en.js';
 
 export interface CategoryColorMeta {
   readonly key: CategoryColor;
-  readonly label: string;
+  readonly labelKey: MessageKey;
   readonly dotClass: string;
   readonly barClass: string;
   readonly borderClass: string;
@@ -19,7 +20,7 @@ export interface CategoryColorMeta {
 export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   amber: {
     key: 'amber',
-    label: 'Amber',
+    labelKey: 'color.amber',
     dotClass: 'bg-amber-500 dark:bg-amber-400',
     barClass: 'bg-amber-500 dark:bg-amber-400',
     borderClass: 'border-l-amber-500/70 dark:border-l-amber-400/60',
@@ -29,7 +30,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   lime: {
     key: 'lime',
-    label: 'Lime',
+    labelKey: 'color.lime',
     dotClass: 'bg-lime-500 dark:bg-lime-400',
     barClass: 'bg-lime-500 dark:bg-lime-400',
     borderClass: 'border-l-lime-500/70 dark:border-l-lime-400/60',
@@ -39,7 +40,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   emerald: {
     key: 'emerald',
-    label: 'Emerald',
+    labelKey: 'color.emerald',
     dotClass: 'bg-emerald-500 dark:bg-emerald-400',
     barClass: 'bg-emerald-500 dark:bg-emerald-400',
     borderClass: 'border-l-emerald-500/70 dark:border-l-emerald-400/60',
@@ -50,7 +51,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   teal: {
     key: 'teal',
-    label: 'Teal',
+    labelKey: 'color.teal',
     dotClass: 'bg-teal-500 dark:bg-teal-400',
     barClass: 'bg-teal-500 dark:bg-teal-400',
     borderClass: 'border-l-teal-500/70 dark:border-l-teal-400/60',
@@ -60,7 +61,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   sky: {
     key: 'sky',
-    label: 'Sky',
+    labelKey: 'color.sky',
     dotClass: 'bg-sky-500 dark:bg-sky-400',
     barClass: 'bg-sky-500 dark:bg-sky-400',
     borderClass: 'border-l-sky-500/70 dark:border-l-sky-400/60',
@@ -70,7 +71,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   indigo: {
     key: 'indigo',
-    label: 'Indigo',
+    labelKey: 'color.indigo',
     dotClass: 'bg-indigo-500 dark:bg-indigo-400',
     barClass: 'bg-indigo-500 dark:bg-indigo-400',
     borderClass: 'border-l-indigo-500/70 dark:border-l-indigo-400/60',
@@ -81,7 +82,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   violet: {
     key: 'violet',
-    label: 'Violet',
+    labelKey: 'color.violet',
     dotClass: 'bg-violet-500 dark:bg-violet-400',
     barClass: 'bg-violet-500 dark:bg-violet-400',
     borderClass: 'border-l-violet-500/70 dark:border-l-violet-400/60',
@@ -92,7 +93,7 @@ export const CATEGORY_COLOR_META: Record<CategoryColor, CategoryColorMeta> = {
   },
   pink: {
     key: 'pink',
-    label: 'Pink',
+    labelKey: 'color.pink',
     dotClass: 'bg-pink-500 dark:bg-pink-400',
     barClass: 'bg-pink-500 dark:bg-pink-400',
     borderClass: 'border-l-pink-500/70 dark:border-l-pink-400/60',

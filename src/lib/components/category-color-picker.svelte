@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { CATEGORY_COLOR_KEYS, type CategoryColor } from '#lib/domain/models/category-color.js';
   import {
     CATEGORY_COLOR_META,
@@ -18,15 +19,15 @@
   } = $props();
 
   const groupName = 'category-color';
-  const autoLabel = $derived(hasParent ? 'Inherit' : 'Auto');
+  const autoLabel = $derived(t(hasParent ? 'color.inherit' : 'color.auto'));
   const autoKey = $derived(autoColor ?? parentColor ?? hashCategoryColor(''));
   const autoMeta = $derived(CATEGORY_COLOR_META[autoKey]);
 </script>
 
 <fieldset class="space-y-2">
-  <legend class="text-sm font-medium">Color</legend>
+  <legend class="text-sm font-medium">{t('color.label')}</legend>
   <p class="text-xs text-muted-foreground">
-    Used for dots and highlights across your workspace.
+    {t('color.hint')}
   </p>
   <div class="flex flex-wrap gap-2">
     <label class="cursor-pointer" title={autoLabel}>
@@ -51,7 +52,7 @@
     </label>
     {#each CATEGORY_COLOR_KEYS as key (key)}
       {@const meta = CATEGORY_COLOR_META[key]}
-      <label class="cursor-pointer" title={meta.label}>
+      <label class="cursor-pointer" title={t(meta.labelKey)}>
         <input
           type="radio"
           name={groupName}
@@ -67,7 +68,7 @@
             : ''}"
           aria-hidden="true"
         ></span>
-        <span class="sr-only">{meta.label}</span>
+        <span class="sr-only">{t(meta.labelKey)}</span>
       </label>
     {/each}
   </div>

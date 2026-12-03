@@ -225,7 +225,31 @@ export const en = {
   'planLimit.imports': 'Tree imports',
   'planLimit.rows': 'Rows per import',
   'planLimit.perMonth': '{n} per month',
-  'planLimit.total': '{n} total'
+  'planLimit.total': '{n} total',
+
+  'common.cancel': 'Cancel',
+  'common.continue': 'Continue',
+  'common.clear': 'Clear',
+  'common.closeDialog': 'Close dialog',
+  'theme.label': 'Color theme',
+  'theme.light': 'Light theme',
+  'theme.dark': 'Dark theme',
+  'theme.system': 'System theme',
+  'color.label': 'Color',
+  'color.hint': 'Used for dots and highlights across your workspace.',
+  'color.inherit': 'Inherit',
+  'color.auto': 'Auto',
+  'color.amber': 'Amber',
+  'color.lime': 'Lime',
+  'color.emerald': 'Emerald',
+  'color.teal': 'Teal',
+  'color.sky': 'Sky',
+  'color.indigo': 'Indigo',
+  'color.violet': 'Violet',
+  'color.pink': 'Pink',
+  'emoji.label': 'Icon',
+  'emoji.use': 'Use {emoji}',
+  'emoji.placeholder': 'Or type an emoji'
 } as const;
 
 export type MessageKey = keyof typeof en;

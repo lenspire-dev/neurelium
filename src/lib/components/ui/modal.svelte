@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '#lib/i18n/index.svelte.js';
   import { Dialog } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import { X } from '@lucide/svelte';
@@ -39,7 +40,7 @@
         </div>
         <Dialog.Close
           class="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted"
-          aria-label="Close dialog"
+          aria-label={t('common.closeDialog')}
         >
           <X class="size-4" />
         </Dialog.Close>
