@@ -32,6 +32,7 @@ import {
 import { buildMilestoneViews, type MilestoneView } from '#lib/presentation/milestones.js';
 import { calculateMilestoneProgress } from '#lib/domain/algorithms/milestone-progress.js';
 import { categoryDescendantIds } from '#lib/presentation/tree.js';
+import { tasksToSchedule } from '#lib/domain/algorithms/week-selection.js';
 import type { ImportCategory } from '#lib/presentation/json-import.js';
 import { recommendStudyTasks } from '#lib/domain/algorithms/recommendation.js';
 import type {
@@ -1116,26 +1117,47 @@ export class AppStore {
   }
 
   async addCategoryToCurrentWeek(categoryId: string): Promise<void> {
-    const id = asCategoryId(categoryId);
-    const category = this.categories.find((item) => item.id === id);
+    const category = this.categories.find((item) => item.id === asCategoryId(categoryId));
     if (category === undefined) return;
-    const categoryIds = categoryDescendantIds(this.categories, id);
-    const topicIds = new Set(
-      this.topics
-        .filter((topic) => categoryIds.has(topic.categoryId))
-        .map((topic) => topic.id)
-    );
-    const categoryTasks = this.tasks.filter((task) => topicIds.has(task.topicId));
+    await this.addTasksToCurrentWeek(this.tasksInCategory(category.id), {
+      entityType: 'category',
+      entityId: category.id,
+      entityName: category.name
+    });
+  }
 
+  async addTopicToCurrentWeek(topicId: string): Promise<void> {
+    const topic = this.topics.find((item) => item.id === asTopicId(topicId));
+    if (topic === undefined) return;
+    await this.addTasksToCurrentWeek(this.tasksForTopic(topic.id), {
+      entityType: 'topic',
+      entityId: topic.id,
+      entityName: topic.name
+    });
+  }
+
+  /** Tasks of a category and all its subcategories. */
+  tasksInCategory(categoryId: string): Task[] {
+    const categoryIds = categoryDescendantIds(this.categories, asCategoryId(categoryId));
+    const topicIds = new Set(
+      this.topics.filter((topic) => categoryIds.has(topic.categoryId)).map((topic) => topic.id)
+    );
+    return this.tasks.filter((task) => topicIds.has(task.topicId));
+  }
+
+  private async addTasksToCurrentWeek(
+    tasks: readonly Task[],
+    source: { entityType: 'category' | 'topic'; entityId: string; entityName: string }
+  ): Promise<void> {
     await this.persist(async (infra, workspaceId) => {
-      const existing = new Set(
+      const weekStart = this.weekStart;
+      const scheduled = new Set(
         this.weekEntries
-          .filter((entry) => entry.weekStart === this.weekStart)
+          .filter((entry) => entry.weekStart === weekStart)
           .map((entry) => entry.taskId)
       );
       const created: WeeklyPoolEntry[] = [];
-      for (const task of categoryTasks) {
-        if (existing.has(task.id)) continue;
+      for (const task of tasksToSchedule(tasks, scheduled)) {
         created.push(
           await addTaskToWeek(
             {
@@ -1145,11 +1167,7 @@ export class AppStore {
               clock: infra.clock,
               ids: infra.ids
             },
-            {
-              workspaceId,
-              taskId: task.id,
-              weekStart: this.weekStart
-            }
+            { workspaceId, taskId: task.id, weekStart }
           )
         );
       }
@@ -1158,9 +1176,7 @@ export class AppStore {
       if (created.length > 0) {
         await this.recordEvent({
           action: 'scheduled',
-          entityType: 'category',
-          entityId: category.id,
-          entityName: category.name,
+          ...source,
           detail: `${created.length} ${created.length === 1 ? 'task' : 'tasks'} added to the week`
         });
       }
