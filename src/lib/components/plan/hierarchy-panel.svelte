@@ -20,7 +20,7 @@
   } from '#lib/presentation/category-color.js';
   import { countCategoryImport, parseCategoryImport } from '#lib/presentation/json-import.js';
 import { calculateCategoryStatus } from '#lib/domain/algorithms/category-status.js';
-  import { formatDate, formatTimestamp } from '#lib/presentation/format.js';
+  import { formatDate, formatPercent, formatTimestamp } from '#lib/presentation/format.js';
   import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
   import {
     categoryComparator,
@@ -332,7 +332,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       if (app.error === null) importDialogOpen = false;
       else importError = app.error;
     } catch (error) {
-      importError = error instanceof Error ? error.message : 'Could not import this JSON.';
+      importError = error instanceof Error ? error.message : t('import.failed');
     }
   }
 
@@ -345,36 +345,36 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     const topicCount = topicIds.size;
     const taskCount = app.tasks.filter((task) => topicIds.has(task.topicId)).length;
     const contents = [
-      subcategoryCount > 0
-        ? `${subcategoryCount} subcategor${subcategoryCount === 1 ? 'y' : 'ies'}`
-        : '',
-      topicCount > 0 ? `${topicCount} topic${topicCount === 1 ? '' : 's'}` : '',
-      taskCount > 0 ? `${taskCount} task${taskCount === 1 ? '' : 's'}` : ''
+      subcategoryCount > 0 ? t(subcategoryCount === 1 ? 'h.subCountOne' : 'h.subCountMany', { n: subcategoryCount }) : '',
+      topicCount > 0 ? t(topicCount === 1 ? 'h.topicCountOne' : 'h.topicCountMany', { n: topicCount }) : '',
+      taskCount > 0 ? t(taskCount === 1 ? 'h.taskCountOne' : 'h.taskCountMany', { n: taskCount }) : ''
     ]
       .filter((item) => item !== '')
       .join(', ');
 
     const hasSubcategories = subcategoryCount > 0;
+    const name = category.name;
     const firstCheck = await askConfirm({
-      title:
+      title: t(
         contents === ''
-          ? 'Delete this category?'
+          ? 'del.categoryEmpty'
           : hasSubcategories
-            ? 'Delete category with its subcategories?'
-            : 'Delete this category and its contents?',
-      description:
-        contents === ''
-          ? `Delete "${category.name}"? It is empty, so nothing else will be removed.`
-          : `Do you want to delete "${category.name}" ${hasSubcategories ? 'with its subcategories' : 'with everything inside it'}? This also removes ${contents}.`,
-      confirmLabel: 'Delete',
+            ? 'del.categoryWithSubs'
+            : 'del.categoryWithContents'
+      ),
+      description: t(
+        contents === '' ? 'del.emptyBody' : hasSubcategories ? 'del.subsBody' : 'del.contentsBody',
+        { name, contents }
+      ),
+      confirmLabel: t('common.delete'),
       destructive: true
     });
     if (!firstCheck) return;
 
     const lastCheck = await askConfirm({
-      title: 'Confirm deletion',
-      description: `This permanently deletes "${category.name}"${contents === '' ? '' : ' and everything inside it'}. This cannot be undone.`,
-      confirmLabel: 'Delete permanently',
+      title: t('del.confirmTitle'),
+      description: t(contents === '' ? 'del.finalEmpty' : 'del.final', { name }),
+      confirmLabel: t('del.permanent'),
       destructive: true
     });
     if (!lastCheck) return;
@@ -386,30 +386,30 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       next.delete(category.id);
       collapsed = next;
     } catch (error) {
-      app.error = error instanceof Error ? error.message : 'Could not delete category.';
+      app.error = error instanceof Error ? error.message : t('del.categoryFailed');
     }
   }
 
   async function deleteTopic(topic: Topic) {
     const confirmed = await askConfirm({
-      title: 'Delete topic?',
-      description: `Delete "${topic.name}"? Only topics without tasks can be deleted.`,
-      confirmLabel: 'Delete',
+      title: t('del.topicTitle'),
+      description: t('del.topicBody', { name: topic.name }),
+      confirmLabel: t('common.delete'),
       destructive: true
     });
     if (!confirmed) return;
     try {
       await app.removeTopic(topic.id);
     } catch (error) {
-      app.error = error instanceof Error ? error.message : 'Could not delete topic.';
+      app.error = error instanceof Error ? error.message : t('del.topicFailed');
     }
   }
 
   async function deleteTask(task: Task) {
     const confirmed = await askConfirm({
-      title: 'Delete task?',
-      description: `Delete "${task.title}"? Its week entries and completion history will also be removed.`,
-      confirmLabel: 'Delete',
+      title: t('del.taskTitle'),
+      description: t('del.taskBody', { name: task.title }),
+      confirmLabel: t('common.delete'),
       destructive: true
     });
     if (!confirmed) return;
@@ -438,17 +438,17 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 <div class="space-y-5">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-3xl font-bold tracking-tight">Hierarchy</h1>
+      <h2 class="text-xl font-bold tracking-tight">{t('h.title')}</h2>
       <p class="mt-1 text-sm text-muted-foreground">
-        Organize categories and topics. Weighted tasks drive recommendations and progress.
+        {t('h.intro')}
       </p>
     </div>
     <div class="flex gap-2">
       <Button data-edit variant="outline" onclick={openImport}>
-        <Upload class="size-4" /> Import JSON
+        <Upload class="size-4" /> {t('h.import')}
       </Button>
       <Button data-edit onclick={() => openCategoryCreate(null)}>
-        <Plus class="size-4" /> Category
+        <Plus class="size-4" /> {t('h.category')}
       </Button>
     </div>
   </header>
@@ -456,33 +456,33 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   {#if app.categories.length === 0}
     <div class="surface-dashed p-8 text-center">
       <ListTree class="mx-auto size-8 text-muted-foreground" />
-      <h2 class="mt-3 text-base font-semibold">No categories yet</h2>
+      <h2 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h2>
       <p class="mt-1 text-sm text-muted-foreground">
-        Start broad, then add topics and weighted tasks.
+        {t('h.noCategoriesHint')}
       </p>
       <Button data-edit class="mt-4" onclick={() => openCategoryCreate(null)}>
-        <Plus class="size-4" /> Add first category
+        <Plus class="size-4" /> {t('h.addFirstCategory')}
       </Button>
     </div>
   {:else}
     <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
-      <span class="px-1 text-xs font-medium text-muted-foreground">Structure</span>
+      <span class="px-1 text-xs font-medium text-muted-foreground">{t('h.structure')}</span>
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Sort categories"
+        aria-label={t('h.sortCategories')}
         bind:value={categorySort}
       >
-        <option value="name">Category name</option>
-        <option value="created">Newest category</option>
-        <option value="importance">Category weight</option>
+        <option value="name">{t('h.byCategoryName')}</option>
+        <option value="created">{t('h.newestCategory')}</option>
+        <option value="importance">{t('h.byCategoryWeight')}</option>
       </select>
       <select
         class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label="Sort topics"
+        aria-label={t('h.sortTopics')}
         bind:value={topicSort}
       >
-        <option value="name">Topic name</option>
-        <option value="created">Newest topic</option>
+        <option value="name">{t('h.byTopicName')}</option>
+        <option value="created">{t('h.newestTopic')}</option>
       </select>
     </div>
 
@@ -496,11 +496,11 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     />
 
     <div class="grid gap-4 lg:grid-cols-[20rem_1fr]">
-      <section class={mobileDetail ? 'hidden lg:block' : ''} aria-label="Category tree">
+      <section class={mobileDetail ? 'hidden lg:block' : ''} aria-label={t('h.tree')}>
         <div class="surface p-2">
           <div class="flex items-center justify-between px-2 py-1.5">
             <h2 class="text-xs font-medium text-muted-foreground">
-              Structure
+              {t('h.structure')}
             </h2>
             <span class="text-xs text-muted-foreground">{app.categories.length}</span>
           </div>
@@ -509,7 +509,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
               {@const hasChildren = childIds.has(row.category.id)}
               {@const isCollapsed = collapsed.has(row.category.id)}
               <div
-                class="flex items-center gap-0.5 rounded-lg pr-1 {selected?.id === row.category.id
+                class="flex items-center gap-0.5 rounded-2xl pr-1 {selected?.id === row.category.id
                   ? 'bg-muted'
                   : 'hover:bg-muted/60'}"
                 style="padding-left: {row.depth * 14}px"
@@ -518,7 +518,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                   <button
                     type="button"
                     class="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background"
-                    aria-label={isCollapsed ? `Expand ${row.category.name}` : `Collapse ${row.category.name}`}
+                    aria-label={t(isCollapsed ? 'h.expand' : 'h.collapse', { name: row.category.name })}
                     onclick={() => toggleCategory(row.category.id)}
                   >
                     <ChevronRight class="size-4 transition-transform {isCollapsed ? '' : 'rotate-90'}" />
@@ -545,7 +545,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         </div>
       </section>
 
-      <section class={mobileDetail ? '' : 'hidden lg:block'} aria-label="Category details">
+      <section class={mobileDetail ? '' : 'hidden lg:block'} aria-label={t('h.details')}>
         {#if selected}
           <div class="space-y-4">
             <div class="surface p-4">
@@ -556,7 +556,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                       variant="ghost"
                       size="icon"
                       class="size-10 lg:hidden"
-                      aria-label="Back to categories"
+                      aria-label={t('h.back')}
                       onclick={() => (mobileDetail = false)}
                     >
                       <ChevronLeft class="size-4" />
@@ -575,26 +575,25 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                     <WeightBadge value={selected.importanceWeight} />
                   </div>
                   <p class="mt-1 text-xs text-muted-foreground">
-                    {childCategories.length} subcategories · {topics.length} topics
+                    {t('h.summary', { subcategories: childCategories.length, topics: topics.length })}
                   </p>
                   <p class="mt-0.5 text-[11px] text-muted-foreground">
-                    Created {formatTimestamp(selected.createdAt)}
+                    {t('h.createdAt', { date: formatTimestamp(selected.createdAt) })}
                   </p>
                   {#if selectedStatus !== null}
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                       <TaskStatusBadge status={selectedStatus.status} />
                       <span class="text-xs text-muted-foreground">
-                        {selectedStatus.completionPercentage}% · {selectedStatus.completedTasks}/{selectedStatus.totalTasks}
-                        done
+                        {t('h.progress', { percent: formatPercent(selectedStatus.completionPercentage), done: selectedStatus.completedTasks, total: selectedStatus.totalTasks })}
                       </span>
                       {#if selectedStatus.overridden}
                         <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                          Manual
+                          {t('h.manual')}
                         </span>
                       {/if}
                       <select data-edit
                         class="h-9 rounded-full border bg-card px-3 text-xs"
-                        aria-label="Category status for {selected.name}"
+                        aria-label={t('h.statusFor', { name: selected.name })}
                         value={selected.statusOverride ?? 'auto'}
                         disabled={app.busy}
                         onchange={(event) =>
@@ -606,7 +605,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                                   .value as CategoryStatus)
                           )}
                       >
-                        <option value="auto">Automatic</option>
+                        <option value="auto">{t('h.automatic')}</option>
                         {#each TASK_STATUS_META.filter((meta) => meta.value !== 'skipped') as meta (meta.value)}
                           <option value={meta.value}>{t(meta.labelKey)}</option>
                         {/each}
@@ -616,7 +615,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   <Button data-edit variant="outline" size="sm" onclick={() => openCategoryEdit(selected!)}>
-                    <Pencil class="size-4" /> Edit
+                    <Pencil class="size-4" /> {t('common.edit')}
                   </Button>
                   <Button data-edit
                     variant="outline"
@@ -624,20 +623,20 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                     disabled={app.busy}
                     onclick={() => app.addCategoryToCurrentWeek(selected!.id)}
                   >
-                    <CalendarPlus class="size-4" /> Add to week
+                    <CalendarPlus class="size-4" /> {t('h.addToWeek')}
                   </Button>
                   <Button data-edit variant="outline" size="sm" onclick={() => openCategoryCreate(selected!.id)}>
-                    <FolderPlus class="size-4" /> Subcategory
+                    <FolderPlus class="size-4" /> {t('h.subcategory')}
                   </Button>
                   <Button data-edit size="sm" onclick={() => openTopicCreate(selected!.id)}>
-                    <Plus class="size-4" /> Topic
+                    <Plus class="size-4" /> {t('common.topic')}
                   </Button>
                   {#if app.canDelete}
                     <Button data-edit
                       variant="ghost"
                       size="icon"
                       class="size-9 text-muted-foreground hover:text-destructive"
-                      aria-label="Delete category {selected.name}"
+                      aria-label={t('h.deleteCategoryNamed', { name: selected.name })}
                       onclick={() => deleteCategory(selected!)}
                     >
                       <Trash2 class="size-4" />
@@ -649,13 +648,13 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
               {#if childCategories.length > 0}
                 <div class="mt-4 border-t pt-3">
                   <p class="text-xs font-medium text-muted-foreground">
-                    Subcategories
+                    {t('h.subcategories')}
                   </p>
                   <div class="mt-2 flex flex-wrap gap-1.5">
                     {#each childCategories as child (child.id)}
                       <button
                         type="button"
-                        class="inline-flex min-h-10 items-center gap-1 rounded-xl border bg-card px-2.5 text-sm hover:bg-muted"
+                        class="inline-flex min-h-10 items-center gap-1 rounded-full border bg-card px-3.5 text-sm font-bold hover:bg-muted"
                         onclick={() => selectCategory(child)}
                       >
                         <span
@@ -686,8 +685,8 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                           <h3 class="truncate text-sm font-semibold">{topic.name}</h3>
                         </div>
                         <p class="text-xs text-muted-foreground">
-                          {taskCount(topic.id)} {taskCount(topic.id) === 1 ? 'task' : 'tasks'} ·
-                          Created {formatTimestamp(topic.createdAt)}
+                          {t(taskCount(topic.id) === 1 ? 'h.taskCountOne' : 'h.taskCountMany', { n: taskCount(topic.id) })} ·
+                          {t('h.createdAt', { date: formatTimestamp(topic.createdAt) })}
                         </p>
                       </div>
                       <div class="flex shrink-0 items-center gap-0.5">
@@ -695,7 +694,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                           variant="ghost"
                           size="icon"
                           class="size-10"
-                          aria-label="Edit topic {topic.name}"
+                          aria-label={t('h.editTopicNamed', { name: topic.name })}
                           onclick={() => openTopicEdit(topic)}
                         >
                           <Pencil class="size-3.5" />
@@ -705,7 +704,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                             variant="ghost"
                             size="icon"
                             class="size-10 text-muted-foreground hover:text-destructive"
-                            aria-label="Delete topic {topic.name}"
+                            aria-label={t('h.deleteTopicNamed', { name: topic.name })}
                             onclick={() => deleteTopic(topic)}
                           >
                             <Trash2 class="size-3.5" />
@@ -717,7 +716,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                     {#if visibleTasks(topic.id).length > 0}
                       <ul class="mt-2 space-y-1">
                         {#each visibleTasks(topic.id) as task (task.id)}
-                          <li class="flex min-h-12 items-center gap-2 rounded-lg bg-muted/50 px-2.5 py-1.5">
+                          <li class="flex min-h-12 items-center gap-2 rounded-2xl bg-muted/50 px-2.5 py-1.5">
                             <span class="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
                               <span
                                 class="size-2 shrink-0 rounded-full {colorMetaFor(topic.categoryId).dotClass}"
@@ -728,8 +727,8 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                                 <span class="block truncate">{task.title}</span>
                                 <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                                   <TaskStatusBadge status={task.status} />
-                                  <span>Created {formatTimestamp(task.createdAt)}</span>
-                                  {#if task.doneDate !== null}<span>Done {formatDate(task.doneDate)}</span>{/if}
+                                  <span>{t('h.createdAt', { date: formatTimestamp(task.createdAt) })}</span>
+                                  {#if task.doneDate !== null}<span>{t('h.doneAt', { date: formatDate(task.doneDate) })}</span>{/if}
                                 </span>
                               </span>
                             </span>
@@ -739,8 +738,8 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                                 variant="ghost"
                                 size="icon"
                                 class="size-10"
-                                aria-label="Add {task.title} to this week"
-                                title="Add to this week"
+                                aria-label={t('ms.addNamedToWeek', { name: task.title })}
+                                title={t('ms.addToWeek')}
                                 disabled={app.busy}
                                 onclick={() => app.addTaskToCurrentWeek(task.id)}
                               >
@@ -751,7 +750,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                               variant="ghost"
                               size="icon"
                               class="size-10"
-                              aria-label="Edit task {task.title}"
+                              aria-label={t('h.editTaskNamed', { name: task.title })}
                               onclick={() => openTaskEdit(task)}
                             >
                               <Pencil class="size-3.5" />
@@ -761,7 +760,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                                 variant="ghost"
                                 size="icon"
                                 class="size-10 text-muted-foreground hover:text-destructive"
-                                aria-label="Delete task {task.title}"
+                                aria-label={t('h.deleteTaskNamed', { name: task.title })}
                                 onclick={() => deleteTask(task)}
                               >
                                 <Trash2 class="size-3.5" />
@@ -772,7 +771,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                       </ul>
                     {:else}
                       <p class="mt-2 text-xs text-muted-foreground">
-                        {taskCount(topic.id) === 0 ? 'No tasks yet.' : 'No tasks match the filters.'}
+                        {t(taskCount(topic.id) === 0 ? 'h.noTasks' : 'h.noTaskMatch')}
                       </p>
                     {/if}
 
@@ -782,22 +781,22 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                       class="mt-2 w-full justify-start text-muted-foreground"
                       onclick={() => openTaskCreate(topic.id)}
                     >
-                      <Plus class="size-4" /> Add task
+                      <Plus class="size-4" /> {t('h.addTask')}
                     </Button>
                   </div>
                 {/each}
               </div>
             {:else}
               <div class="surface-dashed p-6 text-center">
-                <p class="text-sm text-muted-foreground">No topics in this category.</p>
+                <p class="text-sm text-muted-foreground">{t('h.noTopics')}</p>
                 <Button data-edit class="mt-3" size="sm" onclick={() => openTopicCreate(selected!.id)}>
-                  <Plus class="size-4" /> Add topic
+                  <Plus class="size-4" /> {t('h.addTopic')}
                 </Button>
               </div>
             {/if}
           </div>
         {:else}
-          <p class="text-sm text-muted-foreground">Select a category.</p>
+          <p class="text-sm text-muted-foreground">{t('h.selectCategory')}</p>
         {/if}
       </section>
     </div>
@@ -806,15 +805,15 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 
 <Modal
   bind:open={importDialogOpen}
-  title="Import category tree"
-  description="Create a category with nested subcategories, topics, and tasks from JSON."
+  title={t('import.title')}
+  description={t('import.description')}
 >
   <form class="space-y-4" onsubmit={submitImport}>
     <div class="space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <Label for="import-file">JSON file</Label>
+        <Label for="import-file">{t('import.file')}</Label>
         <Button type="button" size="sm" variant="ghost" onclick={downloadImportTemplate}>
-          Download template
+          {t('import.template')}
         </Button>
       </div>
       <Input
@@ -825,7 +824,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       />
     </div>
     <div class="space-y-2">
-      <Label for="import-json">Or paste JSON</Label>
+      <Label for="import-json">{t('import.paste')}</Label>
       <textarea
         id="import-json"
         bind:value={importJson}
@@ -851,16 +850,13 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 }`}
       ></textarea>
       <p class="text-xs text-muted-foreground">
-        Icons are optional emoji. Weights use grades 1–5 and default to 2 when omitted. Tasks belong inside topics.
+        {t('import.hint')}
       </p>
       {#if importPreview !== null}
         <p class="text-xs font-medium">
-          {importPreview.categories}
-          {importPreview.categories === 1 ? 'category' : 'categories'} ·
-          {importPreview.topics}
-          {importPreview.topics === 1 ? 'topic' : 'topics'} ·
-          {importPreview.tasks}
-          {importPreview.tasks === 1 ? 'task' : 'tasks'}
+          {t(importPreview.categories === 1 ? 'h.categoryCountOne' : 'h.categoryCountMany', { n: importPreview.categories })} ·
+          {t(importPreview.topics === 1 ? 'h.topicCountOne' : 'h.topicCountMany', { n: importPreview.topics })} ·
+          {t(importPreview.tasks === 1 ? 'h.taskCountOne' : 'h.taskCountMany', { n: importPreview.tasks })}
         </p>
       {/if}
     </div>
@@ -869,10 +865,10 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (importDialogOpen = false)}>
-        Cancel
+        {t('common.cancel')}
       </Button>
       <Button type="submit" disabled={app.busy || importJson.trim() === ''}>
-        {app.busy ? 'Importing…' : 'Import'}
+        {t(app.busy ? 'import.importing' : 'import.submit')}
       </Button>
     </div>
   </form>
@@ -880,19 +876,19 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 
 <Modal
   bind:open={categoryDialogOpen}
-  title={categoryEditing ? 'Edit category' : categoryParentId ? 'Add subcategory' : 'Add category'}
+  title={t(categoryEditing ? 'cat.edit' : categoryParentId ? 'cat.addSub' : 'cat.add')}
   description={categoryEditing
-    ? 'Update the category name and importance.'
+    ? t('cat.editHint')
     : categoryParentId
-      ? 'Create a nested category under the selected category.'
-      : 'Create a top-level category.'}
+      ? t('cat.addSubHint')
+      : t('cat.addHint')}
 >
   <form class="space-y-4" onsubmit={saveCategory}>
     <div class="space-y-2">
-      <Label for="category-name">Name</Label>
-      <Input id="category-name" bind:value={categoryName} placeholder="Mathematics" autofocus />
+      <Label for="category-name">{t('field.name')}</Label>
+      <Input id="category-name" bind:value={categoryName} placeholder={t('cat.namePlaceholder')} autofocus />
     </div>
-    <EmojiPicker bind:value={categoryIcon} label="Category icon" />
+    <EmojiPicker bind:value={categoryIcon} label={t('cat.icon')} />
     <CategoryColorPicker
       bind:value={categoryColor}
       hasParent={categoryParentId !== null}
@@ -903,52 +899,52 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         ? hashCategoryColor(categoryEditing.id)
         : null}
     />
-    <WeightPicker bind:value={categoryWeight} label="Importance" />
+    <WeightPicker bind:value={categoryWeight} label={t('cat.importance')} />
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (categoryDialogOpen = false)}>
-        Cancel
+        {t('common.cancel')}
       </Button>
-      <Button type="submit" disabled={app.busy}>Save</Button>
+      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
     </div>
   </form>
 </Modal>
 
 <Modal
   bind:open={topicDialogOpen}
-  title={topicEditing ? 'Edit topic' : 'Add topic'}
+  title={t(topicEditing ? 'topic.edit' : 'h.addTopic')}
   description={topicEditing
-    ? 'Update the topic name.'
-    : 'Topics group tasks inside the selected category.'}
+    ? t('topic.editHint')
+    : t('topic.addHint')}
 >
   <form class="space-y-4" onsubmit={saveTopic}>
     <div class="space-y-2">
-      <Label for="topic-name">Name</Label>
-      <Input id="topic-name" bind:value={topicName} placeholder="Algebra" autofocus />
+      <Label for="topic-name">{t('field.name')}</Label>
+      <Input id="topic-name" bind:value={topicName} placeholder={t('topic.namePlaceholder')} autofocus />
     </div>
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (topicDialogOpen = false)}>
-        Cancel
+        {t('common.cancel')}
       </Button>
-      <Button type="submit" disabled={app.busy}>Save</Button>
+      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
     </div>
   </form>
 </Modal>
 
 <Modal
   bind:open={taskDialogOpen}
-  title={taskEditing ? 'Edit task' : 'Add task'}
-  description="Task weight controls its share of progress. Add it to the current week from its task row."
+  title={t(taskEditing ? 'task.edit' : 'h.addTask')}
+  description={t('task.hint')}
 >
   <form class="space-y-4" onsubmit={saveTask}>
     <div class="space-y-2">
-      <Label for="task-title">Title</Label>
-      <Input id="task-title" bind:value={taskTitle} placeholder="Solve quadratic equations" autofocus />
+      <Label for="task-title">{t('common.title')}</Label>
+      <Input id="task-title" bind:value={taskTitle} placeholder={t('task.titlePlaceholder')} autofocus />
     </div>
-    <EmojiPicker bind:value={taskIcon} label="Task icon" />
-    <WeightPicker bind:value={taskWeight} label="Task weight" />
+    <EmojiPicker bind:value={taskIcon} label={t('task.icon')} />
+    <WeightPicker bind:value={taskWeight} label={t('task.weight')} />
     <div class="grid gap-3 sm:grid-cols-2">
       <div class="space-y-2">
-        <Label for="task-status">Status</Label>
+        <Label for="task-status">{t('common.status')}</Label>
         <select
           id="task-status"
           class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
@@ -960,7 +956,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         </select>
       </div>
       <div class="space-y-2">
-        <Label for="task-done-date">Done date</Label>
+        <Label for="task-done-date">{t('filter.doneDate')}</Label>
         <Input
           id="task-done-date"
           type="date"
@@ -971,14 +967,14 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     </div>
     {#if taskEditing !== null}
       <p class="text-xs text-muted-foreground">
-        Created {formatTimestamp(taskEditing.createdAt)} · Updated {formatTimestamp(taskEditing.updatedAt)}
+        {t('h.createdAt', { date: formatTimestamp(taskEditing.createdAt) })} · {t('h.updatedAt', { date: formatTimestamp(taskEditing.updatedAt) })}
       </p>
     {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (taskDialogOpen = false)}>
-        Cancel
+        {t('common.cancel')}
       </Button>
-      <Button type="submit" disabled={app.busy}>Save</Button>
+      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
     </div>
   </form>
 </Modal>
