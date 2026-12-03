@@ -4,6 +4,8 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import TurtleMascot from './turtle-mascot.svelte';
   import { endOfWeek, startOfWeek } from '#lib/domain/algorithms/week.js';
+  import { formatPercent } from '#lib/presentation/format.js';
+  import { taskDisplayName } from '#lib/presentation/task-display.js';
 
   let summary = $derived(app.weekClose);
   let isLastWeek = $derived(summary !== null && summary.weekStart < startOfWeek(app.today));
@@ -43,7 +45,7 @@
     <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
       <div class="rounded-lg bg-muted/60 p-2">
         <dt class="text-xs text-muted-foreground">{t('weekClose.done')}</dt>
-        <dd class="font-semibold tabular-nums">{summary.progressPercent}%</dd>
+        <dd class="font-semibold tabular-nums">{formatPercent(summary.progressPercent)}</dd>
       </div>
       <div class="rounded-lg bg-muted/60 p-2">
         <dt class="text-xs text-muted-foreground">{t('weekClose.daysMet')}</dt>
@@ -62,7 +64,7 @@
       <p class="mt-3 text-sm">
         {t('weekClose.open', { n: summary.openEntries.length })}
         <span class="text-muted-foreground">
-          {summary.openEntries.slice(0, 3).map((task) => task.title).join(', ')}{summary.openEntries.length > 3 ? '…' : ''}
+          {summary.openEntries.slice(0, 3).map((task) => taskDisplayName(task, app.topicForTask(task))).join(', ')}{summary.openEntries.length > 3 ? '…' : ''}
         </span>
       </p>
     {/if}

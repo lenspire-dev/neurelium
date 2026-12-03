@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import TurtleMascot from './turtle-mascot.svelte';
   import { recommendationText } from '#lib/presentation/recommendation-text.js';
@@ -34,7 +34,7 @@
           <p class="font-heading text-xl font-bold leading-tight">
             {#if primary.task.icon !== null}<span aria-hidden="true">{primary.task.icon} </span>{/if}{name}
           </p>
-          <p class="mt-1.5 leading-snug opacity-85">{recommendationText(primary, t)}</p>
+          <p class="mt-1.5 leading-snug opacity-85">{recommendationText(primary, t, i18n.tag)}</p>
         {:else if poolEmpty}
           <p class="font-heading text-xl font-bold">{t('turtle.emptyTitle')}</p>
           <p class="mt-1.5 opacity-85">

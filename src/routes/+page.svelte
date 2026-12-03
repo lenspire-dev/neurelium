@@ -12,6 +12,8 @@
   import { startOfWeek } from '#lib/domain/algorithms/week.js';
   import { weekWeights } from '#lib/presentation/dashboard.js';
   import type { IsoDate } from '#lib/domain/models/common.js';
+  import { formatPercent } from '#lib/presentation/format.js';
+  import { taskDisplayName } from '#lib/presentation/task-display.js';
   import { NotebookPen } from '@lucide/svelte';
 
   let selectedDay = $state<IsoDate>(app.today);
@@ -40,6 +42,13 @@
   let dayLogs = $derived(app.logsOnDate(selectedDay));
   let daysMet = $derived(app.dayResults(1).filter((day) => day.outcome === 'met').length);
 
+  function logTitle(log: { taskId: string; taskName: string | null }): string {
+    const task = app.tasks.find((item) => item.id === log.taskId);
+    return task === undefined
+      ? (log.taskName ?? t('logs.deletedTask'))
+      : taskDisplayName(task, app.topicForTask(task));
+  }
+
   function completed(entryId: string, taskName: string) {
     prompt = { entryId, taskName };
   }
@@ -61,7 +70,7 @@
     <section class="flex items-center gap-4" aria-label={t('plan.progress')}>
       <WeekShell size={124} />
       <div class="min-w-0 flex-1 text-sm">
-        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{Math.round(progress)}%</p>
+        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{formatPercent(progress)}</p>
         <p class="mt-1 font-bold">{t('weekShell.daysMet', { n: daysMet })}</p>
         {#if pace !== null}
           <p class="text-muted-foreground">
@@ -118,7 +127,7 @@
         <ul class="mt-2 divide-y">
           {#each dayLogs as log (log.id)}
             <li class="py-2 text-sm">
-              <p class="font-medium">{log.taskName ?? t('common.task')}</p>
+              <p class="font-medium">{logTitle(log)}</p>
               <p class="text-xs text-muted-foreground">{log.categoryName ?? ''}</p>
               {#if log.note}
                 <p class="mt-1 flex gap-1.5 text-xs text-muted-foreground">

@@ -7,6 +7,7 @@
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { categoryBalance, dailyCompletion, weekWeights } from '#lib/presentation/dashboard.js';
   import { startOfWeek } from '#lib/domain/algorithms/week.js';
+  import { formatPercent } from '#lib/presentation/format.js';
   import { ArrowRight, Flame, Trophy } from '@lucide/svelte';
 
   let thisWeek = $derived(startOfWeek(app.today));
@@ -38,7 +39,7 @@
     <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>
       <WeekShell size={96} />
       <div class="min-w-0 text-sm">
-        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{Math.round(progress)}%</p>
+        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{formatPercent(progress)}</p>
         {#if pace !== null}
           <p class="mt-1 font-bold">
             {pace.status === 'on-track' ? t('pace.onTrack') : t('pace.behind', { n: pace.gapPercent })}

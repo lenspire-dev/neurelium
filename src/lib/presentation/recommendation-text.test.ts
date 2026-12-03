@@ -26,6 +26,12 @@ describe('recommendationText', () => {
     expect(recommendationText(recommendation(5), echo)).toContain('"importance":"importance.5"');
   });
 
+  test('writes weights with the locale decimal separator', () => {
+    const item = recommendation(3);
+    (item.reason as { remainingWeight: number }).remainingWeight = 1.5;
+    expect(recommendationText(item, echo, 'tr-TR')).toContain('"remaining":"1,5"');
+  });
+
   test('clamps legacy weights to a grade', () => {
     expect(recommendationText(recommendation(8), echo)).toContain('"importance":"importance.5"');
   });

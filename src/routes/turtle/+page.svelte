@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import TurtleMascot from '#lib/components/turtle-mascot.svelte';
   import { recommendationText } from '#lib/presentation/recommendation-text.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
@@ -55,7 +55,7 @@
             {index === 0 ? t('turtlePage.first') : t('turtlePage.alternative', { n: index })} · {item.category.name}
           </p>
           <p class="mt-1 font-semibold">{taskDisplayName(item.task, item.topic)}</p>
-          <p class="mt-1 text-sm text-muted-foreground">{recommendationText(item, t)}</p>
+          <p class="mt-1 text-sm text-muted-foreground">{recommendationText(item, t, i18n.tag)}</p>
         </article>
       {/each}
     </section>

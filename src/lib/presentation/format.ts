@@ -1,4 +1,5 @@
 import { endOfWeek } from '#lib/domain/algorithms/week.js';
+import { formatDecimal, percentText } from './number-format';
 import type { IsoDate, WeekStart } from '#lib/domain/models/common.js';
 import { i18n } from '#lib/i18n/index.svelte.js';
 
@@ -27,12 +28,10 @@ export function formatTimestamp(value: string): string {
 
 
 export function formatPercent(value: number): string {
-  const rounded = Math.round(value);
-  return i18n.locale === 'tr' ? `%${rounded}` : `${rounded}%`;
+  return percentText(value, i18n.locale);
 }
 
 export function formatWeight(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return formatDecimal(value, i18n.tag);
 }
 

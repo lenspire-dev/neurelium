@@ -1,17 +1,18 @@
 import type { StudyRecommendation } from '#lib/domain/models/analytics.js';
 import { normalizeWeightGrade } from '#lib/domain/models/weight.js';
 import type { MessageKey } from '#lib/i18n/en.js';
+import { formatDecimal } from './number-format';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-function round(value: number): string {
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-}
-
 /** The recommendation's reason in the current language. */
-export function recommendationText(recommendation: StudyRecommendation, t: Translate): string {
+export function recommendationText(
+  recommendation: StudyRecommendation,
+  t: Translate,
+  tag = 'en-US'
+): string {
   const { reason, category } = recommendation;
+  const round = (value: number) => formatDecimal(value, tag);
   // Same scale as the category's weight badge, so the two never disagree.
   const importance = t(`importance.${normalizeWeightGrade(category.importanceWeight)}`);
   if (reason.kind === 'rebalance') {
