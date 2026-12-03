@@ -46,9 +46,11 @@ export const tr: Record<MessageKey, string> = {
   'status.done': 'Bitti',
   'status.skipped': 'Atlandı',
 
-  'importance.high': 'yüksek',
-  'importance.moderate': 'orta',
-  'importance.low': 'düşük',
+  'importance.1': 'düşük',
+  'importance.2': 'orta',
+  'importance.3': 'yüksek',
+  'importance.4': 'çok yüksek',
+  'importance.5': 'kritik',
 
   'reason.rebalance': '{when} {focus} ağırlıktaydı. {category} {importance} öncelikli ama {activity}.',
   'reason.when.today': 'Bugün',

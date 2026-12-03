@@ -124,6 +124,8 @@ export function recommendStudyTasks(
   );
 
   const focus = findFocus(activityByCategory, categoryById, latestDaysAgo);
+  const contrastFor = (category: Category): Focus | null =>
+    focus === null || sameBranch(category, focus.category, categoryById) ? null : focus;
   const averageImportance = totalImportance / candidates.length;
 
   const ranked = candidates
@@ -157,7 +159,7 @@ export function recommendStudyTasks(
       category: candidate.category,
       completedWeight: candidate.completedWeight,
       remainingWeight: candidate.remainingWeight,
-      focus,
+      focus: contrastFor(candidate.category),
       totalCompletedWeight,
       totalImportance: averageImportance,
       candidateCount: candidates.length
@@ -166,7 +168,7 @@ export function recommendStudyTasks(
       category: candidate.category,
       completedWeight: candidate.completedWeight,
       remainingWeight: candidate.remainingWeight,
-      focus,
+      focus: contrastFor(candidate.category),
       totalCompletedWeight,
       totalImportance: averageImportance,
       candidateCount: candidates.length,
@@ -190,6 +192,25 @@ function categoryForLog(
   const topic = topicById.get(task.topicId);
   if (topic === undefined) return null;
   return categoryById.get(topic.categoryId) ?? null;
+}
+
+/** True when one category contains the other, so contrasting them makes no sense. */
+function sameBranch(
+  a: Category,
+  b: Category,
+  categoryById: ReadonlyMap<CategoryId, Category>
+): boolean {
+  const contains = (ancestor: Category, category: Category): boolean => {
+    const seen = new Set<CategoryId>();
+    let parentId = category.parentId;
+    while (parentId !== null && !seen.has(parentId)) {
+      if (parentId === ancestor.id) return true;
+      seen.add(parentId);
+      parentId = categoryById.get(parentId)?.parentId ?? null;
+    }
+    return false;
+  };
+  return contains(a, b) || contains(b, a);
 }
 
 function findFocus(

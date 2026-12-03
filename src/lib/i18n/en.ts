@@ -44,9 +44,11 @@ export const en = {
   'status.done': 'Done',
   'status.skipped': 'Skipped',
 
-  'importance.high': 'high',
-  'importance.moderate': 'moderate',
-  'importance.low': 'low',
+  'importance.1': 'low',
+  'importance.2': 'moderate',
+  'importance.3': 'high',
+  'importance.4': 'very high',
+  'importance.5': 'critical',
 
   'reason.rebalance':
     'You focused on {focus} {when}. {category} has {importance} priority but {activity}.',

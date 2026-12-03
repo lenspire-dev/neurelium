@@ -217,6 +217,46 @@ describe('recommendStudyTasks', () => {
     expect(result.primary?.reason.focusWhen).toBe('yesterday');
   });
 
+  test('does not contrast a subcategory with its own parent', () => {
+    const base = {
+      categories: [category('Math', 5), category('Algebra', 5, 'Math')],
+      topics: [topic('math-topic', 'Math'), topic('algebra-topic', 'Algebra')],
+      tasks: [
+        task('math-task', 'math-topic', 5),
+        task('algebra-done', 'algebra-topic', 6),
+      ],
+      poolEntries: [entry('entry-math', 'math-task')],
+      activityLogs: [log('log-algebra', 'algebra-done', '2026-10-27')],
+    };
+
+    const result = recommendStudyTasks(context(base));
+
+    expect(result.primary?.reason.kind).toBe('remaining');
+    expect(result.primary?.reason.focusCategoryName).toBeNull();
+    expect(result.primary?.explanation).not.toContain('focused heavily');
+  });
+
+  test('does not contrast a parent with its own subcategory', () => {
+    const result = recommendStudyTasks(
+      context({
+        categories: [
+          category('Math', 5),
+          category('Algebra', 5, 'Math'),
+          category('Equations', 5, 'Algebra'),
+        ],
+        topics: [topic('math-topic', 'Math'), topic('equations-topic', 'Equations')],
+        tasks: [
+          task('math-done', 'math-topic', 6),
+          task('equations-task', 'equations-topic', 5),
+        ],
+        poolEntries: [entry('entry-equations', 'equations-task')],
+        activityLogs: [log('log-math', 'math-done', '2026-10-27')],
+      })
+    );
+
+    expect(result.primary?.reason.kind).toBe('remaining');
+  });
+
   test('counts last week within the seven-day window', () => {
     const result = recommendStudyTasks(
       context({

@@ -1,4 +1,5 @@
 import type { StudyRecommendation } from '#lib/domain/models/analytics.js';
+import { normalizeWeightGrade } from '#lib/domain/models/weight.js';
 import type { MessageKey } from '#lib/i18n/en.js';
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -11,7 +12,8 @@ function round(value: number): string {
 /** The recommendation's reason in the current language. */
 export function recommendationText(recommendation: StudyRecommendation, t: Translate): string {
   const { reason, category } = recommendation;
-  const importance = t(`importance.${reason.importance}`);
+  // Same scale as the category's weight badge, so the two never disagree.
+  const importance = t(`importance.${normalizeWeightGrade(category.importanceWeight)}`);
   if (reason.kind === 'rebalance') {
     return t('reason.rebalance', {
       focus: reason.focusCategoryName ?? '',
