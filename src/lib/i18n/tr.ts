@@ -580,5 +580,12 @@ export const tr: Record<MessageKey, string> = {
   'error.notFoundTitle': 'Sayfa bulunamadı',
   'error.notFoundBody': 'Bu adres yok. Taşınmış olabilir.',
   'error.pageTitle': 'Bir sorun çıktı',
-  'error.goHome': 'Plan’a git'
+  'error.goHome': 'Plan’a git',
+
+  'row.repeats': '{n} kez',
+  'week.setStatus': 'Durum: {status}',
+  'week.addRepeatShort': 'Bir kez daha yaptım',
+  'week.removeRepeatShort': 'Bir tekrarı kaldır',
+  'week.removeShort': 'Bu haftadan çıkar',
+  'week.entryActions': '{name} için seçenekler'
 };

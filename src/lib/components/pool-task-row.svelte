@@ -3,6 +3,7 @@
   import { setEntryStatusGuarded } from '#lib/state/guarded-actions.js';
   import { t } from '#lib/i18n/index.svelte.js';
   import WeightBadge from '#lib/components/weight-badge.svelte';
+  import TaskStatusBadge from '#lib/components/task-status-badge.svelte';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
@@ -15,11 +16,14 @@
     entry,
     task,
     oncompleted,
+    showCategory = true,
     actions
   }: {
     entry: WeeklyPoolEntry;
     task: Task;
     oncompleted?: (entryId: string, taskName: string) => void;
+    /** Off where rows are already grouped under their category. */
+    showCategory?: boolean;
     actions?: Snippet;
   } = $props();
 
@@ -34,6 +38,8 @@
   let inThisWeek = $derived(
     isWithinDateRange(app.today, entry.weekStart, endOfWeek(entry.weekStart))
   );
+  let repeats = $derived(app.entryCompletionCount(entry.id));
+  let showStatus = $derived(entry.status === 'in_progress' || entry.status === 'skipped');
   let canToggle = $derived(app.canRecordProgress && inThisWeek && !app.busy);
 
   async function toggle() {
@@ -47,7 +53,7 @@
   }
 </script>
 
-<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-card px-3 py-2.5 shadow-[0_1px_0_var(--border)]">
+<li class="flex items-center gap-2 surface-sm py-2 pl-1.5 pr-2">
   {#if app.canRecordProgress}
     <button
       type="button"
@@ -67,19 +73,20 @@
       </span>
     </button>
   {:else}
-    <span class="ml-2 size-3 shrink-0 rounded-full {color.dotClass}" aria-hidden="true"></span>
+    <span class="mx-2 size-3 shrink-0 rounded-full {color.dotClass}" aria-hidden="true"></span>
   {/if}
-  <div class="min-w-0 flex-1">
-    <p class="flex min-w-0 items-center gap-1.5 text-[15px] font-bold {done ? 'text-muted-foreground line-through decoration-2' : ''}">
-      {#if task.icon !== null}<span aria-hidden="true">{task.icon}</span>{/if}
-      <span class="truncate">{name}</span>
+  <div class="min-w-0 flex-1 py-0.5">
+    <p class="line-clamp-2 text-[15px] font-bold leading-snug {done ? 'text-muted-foreground line-through decoration-2' : ''}">
+      {#if task.icon !== null}<span aria-hidden="true">{task.icon} </span>{/if}{name}
     </p>
-    <p class="mt-0.5 truncate text-xs text-muted-foreground">{category?.name ?? t('common.topic')}</p>
+    {#if showCategory || showStatus || repeats > 1}
+      <p class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {#if showCategory}<span class="truncate">{category?.name ?? t('common.topic')}</span>{/if}
+        {#if showStatus}<TaskStatusBadge status={entry.status} />{/if}
+        {#if repeats > 1}<span class="shrink-0 tabular-nums">{t('row.repeats', { n: repeats })}</span>{/if}
+      </p>
+    {/if}
   </div>
   <WeightBadge value={task.taskWeight} />
-  {#if actions}
-    <div class="flex w-full flex-wrap items-center justify-end gap-1.5">
-      {@render actions()}
-    </div>
-  {/if}
+  {#if actions}{@render actions()}{/if}
 </li>

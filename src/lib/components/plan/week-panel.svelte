@@ -6,14 +6,14 @@
     setEntryStatusGuarded
   } from '#lib/state/guarded-actions.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import ActionMenu, { type MenuAction } from '#lib/components/ui/action-menu.svelte';
   import PaceLine from '#lib/components/pace-line.svelte';
   import PoolTaskRow from '#lib/components/pool-task-row.svelte';
   import NotePrompt from '#lib/components/note-prompt.svelte';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
-  import { TASK_STATUS_META, taskStatusMeta } from '#lib/presentation/task-status.js';
+  import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { weekWeights } from '#lib/presentation/dashboard.js';
-  import { cn } from '#lib/utils.js';
   import {
     endOfWeek,
     isWithinDateRange,
@@ -25,7 +25,24 @@
   import type { Task } from '#lib/domain/models/hierarchy.js';
   import type { TaskStatus } from '#lib/domain/models/task-status.js';
   import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
-  import { ChevronLeft, ChevronRight, Minus, Plus, Trash2 } from '@lucide/svelte';
+  import {
+    ChevronLeft,
+    ChevronRight,
+    Circle,
+    CircleCheck,
+    CircleDashed,
+    CircleSlash,
+    Minus,
+    Plus,
+    Trash2
+  } from '@lucide/svelte';
+
+  const STATUS_ICONS = {
+    todo: Circle,
+    in_progress: CircleDashed,
+    done: CircleCheck,
+    skipped: CircleSlash
+  } as const;
 
   type PoolItem = { entry: WeeklyPoolEntry; task: Task };
 
@@ -75,9 +92,39 @@
     `${i18n.date(app.weekStart, { day: 'numeric', month: 'short' })} – ${i18n.date(endOfWeek(app.weekStart), { day: 'numeric', month: 'short' })}`
   );
 
-  async function changeStatus(entry: WeeklyPoolEntry, select: HTMLSelectElement) {
-    const changed = await setEntryStatusGuarded(entry.id, select.value as TaskStatus);
-    if (!changed) select.value = entry.status;
+  function entryMenu(item: PoolItem): MenuAction[] {
+    const { entry } = item;
+    const actions: MenuAction[] = [];
+    if (app.canRecordProgress && !app.busy) {
+      for (const meta of TASK_STATUS_META) {
+        if (meta.value === entry.status) continue;
+        if (meta.value === 'done' && !canComplete) continue;
+        actions.push({
+          label: t('week.setStatus', { status: t(meta.labelKey) }),
+          icon: STATUS_ICONS[meta.value as TaskStatus],
+          onSelect: () => void setEntryStatusGuarded(entry.id, meta.value)
+        });
+      }
+      if (entry.status === 'done' && canComplete) {
+        actions.push({ label: t('week.addRepeatShort'), icon: Plus, onSelect: () => void app.addEntryRepeat(entry.id) });
+        if (app.entryCompletionCount(entry.id) > 1) {
+          actions.push({
+            label: t('week.removeRepeatShort'),
+            icon: Minus,
+            onSelect: () => void removeEntryRepeatGuarded(entry.id)
+          });
+        }
+      }
+    }
+    if (app.canDelete && !app.busy) {
+      actions.push({
+        label: t('week.removeShort'),
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => void removeEntryGuarded(entry.id)
+      });
+    }
+    return actions;
   }
 
   function goThisWeek() {
@@ -141,7 +188,7 @@
           </h2>
           <ul class="space-y-2">
             {#each group.items as item (item.entry.id)}
-              <PoolTaskRow entry={item.entry} task={item.task} oncompleted={completed}>
+              <PoolTaskRow entry={item.entry} task={item.task} oncompleted={completed} showCategory={false}>
                 {#snippet actions()}
                   {@render entryActions(item)}
                 {/snippet}
@@ -155,53 +202,9 @@
 </div>
 
 {#snippet entryActions(item: PoolItem)}
-  {#if app.canRecordProgress}
-    <select
-      class={cn('h-10 w-28 rounded-full border-0 px-3 text-xs font-bold', taskStatusMeta(item.entry.status).badgeClass)}
-      value={item.entry.status}
-      aria-label={t('week.statusFor', { name: item.task.title })}
-      disabled={app.busy}
-      onchange={(event) => changeStatus(item.entry, event.currentTarget as HTMLSelectElement)}
-    >
-      {#each TASK_STATUS_META as meta (meta.value)}
-        <option value={meta.value} disabled={meta.value === 'done' && !canComplete}>{t(`status.${meta.value}`)}</option>
-      {/each}
-    </select>
-    {#if item.entry.status === 'done'}
-      <div class="flex h-10 items-center rounded-full bg-muted">
-        <button
-          type="button"
-          class="grid h-full w-7 place-items-center rounded-l-md text-muted-foreground hover:bg-muted disabled:opacity-40"
-          aria-label={t('week.removeRepeat', { name: item.task.title })}
-          disabled={app.busy || !canComplete || app.entryCompletionCount(item.entry.id) <= 1}
-          onclick={() => removeEntryRepeatGuarded(item.entry.id)}
-        >
-          <Minus class="size-3" />
-        </button>
-        <span class="min-w-5 text-center text-xs font-medium">{app.entryCompletionCount(item.entry.id)}×</span>
-        <button
-          type="button"
-          class="grid h-full w-7 place-items-center rounded-r-md text-muted-foreground hover:bg-muted disabled:opacity-40"
-          aria-label={t('week.addRepeat', { name: item.task.title })}
-          disabled={app.busy || !canComplete}
-          onclick={() => app.addEntryRepeat(item.entry.id)}
-        >
-          <Plus class="size-3" />
-        </button>
-      </div>
-    {/if}
-  {/if}
-  {#if app.canDelete}
-    <Button
-      variant="ghost"
-      size="icon"
-      class="size-10 text-muted-foreground"
-      aria-label={t('week.removeFromWeek', { name: item.task.title })}
-      disabled={app.busy}
-      onclick={() => removeEntryGuarded(item.entry.id)}
-    >
-      <Trash2 class="size-4" />
-    </Button>
+  {@const actions = entryMenu(item)}
+  {#if actions.length > 0}
+    <ActionMenu label={t('week.entryActions', { name: item.task.title })} {actions} />
   {/if}
 {/snippet}
 

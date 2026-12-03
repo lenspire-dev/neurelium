@@ -579,7 +579,14 @@ export const en = {
   'error.notFoundTitle': 'Page not found',
   'error.notFoundBody': 'This address does not exist. It may have moved.',
   'error.pageTitle': 'Something went wrong',
-  'error.goHome': 'Go to Plan'
+  'error.goHome': 'Go to Plan',
+
+  'row.repeats': '{n}×',
+  'week.setStatus': 'Mark as {status}',
+  'week.addRepeatShort': 'Did it again',
+  'week.removeRepeatShort': 'Remove one repeat',
+  'week.removeShort': 'Remove from this week',
+  'week.entryActions': 'Options for {name}'
 } as const;
 
 export type MessageKey = keyof typeof en;
