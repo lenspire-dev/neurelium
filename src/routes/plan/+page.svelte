@@ -14,7 +14,7 @@
   let tab = $derived<Tab>(page.url.searchParams.get('tab') === 'milestones' ? 'milestones' : 'hierarchy');
 
   function select(value: Tab) {
-    void goto(`/plan?tab=${value}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`/plan?tab=${value}`, { replaceState: true, noScroll: true });
   }
 </script>
 
