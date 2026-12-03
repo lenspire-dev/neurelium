@@ -13,11 +13,10 @@ import {
 import {
   buildMilestoneView,
   buildMilestoneViews,
+  groupMilestoneViews,
   milestoneDue,
   milestoneMomentum,
   milestoneProjection,
-  milestoneStatusCounts,
-  sortMilestoneViews,
   type MilestoneContext,
   type MilestoneView
 } from './milestones';
@@ -112,7 +111,6 @@ describe('buildMilestoneView', () => {
     expect(view.progress.completionPercentage).toBeCloseTo(33.33, 1);
     expect(view.progress.elapsedPercentage).toBe(50);
     expect(view.remainingTasks.map((item) => item.id)).toEqual([asTaskId('a')]);
-    expect(view.nextTasks.map((item) => item.id)).toEqual([asTaskId('a')]);
   });
 
   test('marks a milestone reached when completion meets the target', () => {
@@ -205,43 +203,26 @@ describe('status ordering and labels', () => {
       status,
       reached: achieved,
       daysRemaining,
-      remainingTasks: [],
-      nextTasks: []
+      remainingTasks: []
     };
   }
 
-  test('puts behind milestones first and reached milestones last', () => {
-    const views = [
+  test('separates reached milestones and puts the riskiest active one first', () => {
+    const groups = groupMilestoneViews([
       view('reached', 30),
       view('ahead', 30),
       view('on-track', 30),
       view('behind', 30)
-    ];
-
-    expect(sortMilestoneViews(views, 'risk').map((item) => item.status)).toEqual([
-      'behind',
-      'on-track',
-      'ahead',
-      'reached'
     ]);
+
+    expect(groups.active.map((item) => item.status)).toEqual(['behind', 'on-track', 'ahead']);
+    expect(groups.reached.map((item) => item.status)).toEqual(['reached']);
   });
 
-  test('counts active, due soon, and reached milestones', () => {
-    const counts = milestoneStatusCounts([
-      view('behind', 3),
-      view('ahead', 20),
-      view('reached', 10)
-    ]);
+  test('orders equally paced milestones by the nearest due date', () => {
+    const groups = groupMilestoneViews([view('behind', 20), view('behind', 3)]);
 
-    expect(counts).toEqual({
-      total: 3,
-      active: 2,
-      onTrack: 0,
-      behind: 1,
-      ahead: 1,
-      reached: 1,
-      dueSoon: 1
-    });
+    expect(groups.active.map((item) => item.daysRemaining)).toEqual([3, 20]);
   });
 
   test('formats relative due labels', () => {

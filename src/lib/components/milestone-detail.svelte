@@ -17,8 +17,9 @@
     type MilestoneContext,
     type MilestoneView
   } from '#lib/presentation/milestones.js';
+  import { taskDisplayName } from '#lib/presentation/task-display.js';
   import { cn } from '#lib/utils.js';
-  import { CalendarPlus, Check, Pencil, Trash2 } from '@lucide/svelte';
+  import { CalendarPlus, Pencil, Trash2 } from '@lucide/svelte';
 
   let {
     view,
@@ -269,21 +270,14 @@
         {#each view.remainingTasks as task (task.id)}
           <li class="flex min-h-12 items-center gap-2 bg-card px-2.5 py-1.5">
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm">{task.title}</span>
+              <span class="line-clamp-2 break-words text-sm leading-snug">{taskDisplayName(task, context.topics.find((topic) => topic.id === task.topicId))}</span>
               <span class="mt-0.5 flex items-center gap-1.5">
                 <TaskStatusBadge status={task.status} />
                 <WeightBadge value={task.taskWeight} />
               </span>
             </span>
             {#if inCurrentWeek.has(task.id)}
-              <span
-                class="grid size-10 shrink-0 place-items-center text-muted-foreground"
-                role="img"
-                title={t('ms.inWeek')}
-                aria-label={t('ms.inWeek')}
-              >
-                <Check class="size-4" />
-              </span>
+              <span class="shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">{t('h.inWeek')}</span>
             {:else if canEdit}
               <Button
                 variant="ghost"

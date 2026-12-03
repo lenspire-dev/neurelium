@@ -48,19 +48,11 @@
     <p class="rounded-2xl bg-muted px-3 py-2 text-xs text-muted-foreground">{t('tasks.readOnly')}</p>
   {/if}
 
-  <div class={app.canEditPlan ? '' : 'plan-readonly'}>
-    {#if tab === 'week'}
-      <WeekPanel />
-    {:else if tab === 'hierarchy'}
-      <HierarchyPanel />
-    {:else}
-      <MilestonesPanel />
-    {/if}
-  </div>
+  {#if tab === 'week'}
+    <WeekPanel />
+  {:else if tab === 'hierarchy'}
+    <HierarchyPanel />
+  {:else}
+    <MilestonesPanel />
+  {/if}
 </div>
-
-<style>
-  .plan-readonly :global([data-edit]) {
-    display: none !important;
-  }
-</style>

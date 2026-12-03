@@ -6,26 +6,17 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import Modal from '#lib/components/ui/modal.svelte';
-  import { Progress } from '#lib/components/ui/progress/index.js';
   import MilestoneCard from '#lib/components/milestone-card.svelte';
   import MilestoneDetail from '#lib/components/milestone-detail.svelte';
-  import WeightBadge from '#lib/components/weight-badge.svelte';
-  import { taskDisplayName } from '#lib/presentation/task-display.js';
-  import { formatDate, formatPercent } from '#lib/presentation/format.js';
+  import { formatPercent } from '#lib/presentation/format.js';
   import {
     CATEGORY_COLOR_META,
     buildCategoryColorMap
   } from '#lib/presentation/category-color.js';
   import {
-    MILESTONE_STATUS_META,
     buildMilestoneViews,
-    filterMilestoneViews,
-    milestoneDue,
-    milestoneStatusCounts,
-    sortMilestoneViews,
+    groupMilestoneViews,
     type MilestoneContext,
-    type MilestoneFilter,
-    type MilestoneSort,
     type MilestoneView
   } from '#lib/presentation/milestones.js';
   import { categoryPath, categoryRows } from '#lib/presentation/tree.js';
@@ -38,7 +29,7 @@
   } from '#lib/domain/models/identifiers.js';
   import type { Milestone, MilestoneScope } from '#lib/domain/models/analytics.js';
   import { cn } from '#lib/utils.js';
-  import { CalendarPlus, Check, Flag, Plus, Target } from '@lucide/svelte';
+  import { Check, Flag, Plus, Target } from '@lucide/svelte';
 
   let dialogOpen = $state(false);
   let editing = $state<Milestone | null>(null);
@@ -47,9 +38,7 @@
   let scopeId = $state('');
   let targetPercentage = $state(100);
   let dueDate = $state(addDays(toIsoDate(new Date()), 30));
-  let statusFilter = $state<MilestoneFilter>('all');
-  let sortMode = $state<MilestoneSort>('risk');
-  let milestoneQuery = $state('');
+  let filter = $state<'active' | 'reached'>('active');
   let selectedId = $state<string | null>(null);
 
   let categoryChoices = $derived(categoryRows(app.categories));
@@ -85,30 +74,11 @@
   let views: readonly MilestoneView[] = $derived(
     buildMilestoneViews(app.milestones, app.milestoneProgress, context)
   );
-  let counts = $derived(milestoneStatusCounts(views));
-  let statusTabs: readonly {
-    value: MilestoneFilter;
-    key: MessageKey;
-    count: number;
-  }[] = $derived([
-    { value: 'all', key: 'common.all', count: counts.total },
-    { value: 'behind', key: 'milestoneStatus.behind', count: counts.behind },
-    { value: 'on-track', key: 'milestoneStatus.on-track', count: counts.onTrack },
-    { value: 'ahead', key: 'milestoneStatus.ahead', count: counts.ahead },
-    { value: 'reached', key: 'milestoneStatus.reached', count: counts.reached }
-  ]);
-  let visibleMilestones: readonly MilestoneView[] = $derived(
-    sortMilestoneViews(
-      filterMilestoneViews(views, statusFilter, milestoneQuery),
-      sortMode
-    )
-  );
-  let focusView: MilestoneView | null = $derived(
-    sortMilestoneViews(
-      views.filter((view) => !view.reached),
-      'risk'
-    )[0] ?? null
-  );
+  let groups = $derived(groupMilestoneViews(views));
+  const tabs: readonly { value: 'active' | 'reached'; key: MessageKey }[] = [
+    { value: 'active', key: 'ms.active' },
+    { value: 'reached', key: 'milestoneStatus.reached' }
+  ];
   let selectedView: MilestoneView | null = $derived(
     views.find((view) => view.milestone.id === selectedId) ?? null
   );
@@ -234,200 +204,26 @@
 
 
 <div class="space-y-4">
-  <header class="flex flex-wrap items-end justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-bold tracking-tight">{t('ms.title')}</h2>
-      <p class="mt-1 max-w-prose text-sm text-muted-foreground">
-        {t('ms.intro')}
-      </p>
-    </div>
-    <Button data-edit onclick={openCreate}>
-      <Plus class="size-4" /> {t('ms.new')}
-    </Button>
-  </header>
+  <h2 class="flex min-h-11 items-center text-xl font-bold tracking-tight">{t('ms.title')}</h2>
 
   {#if views.length > 0}
-    <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div class="surface-sm p-3">
-        <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> {t('ms.active')}
-        </dt>
-        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.active}</dd>
-      </div>
-      <div class="surface-sm p-3">
-        <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span> {t('milestoneStatus.on-track')}
-        </dt>
-        <dd class="mt-0.5 flex items-baseline gap-1">
-          <span class="text-xl font-semibold tabular-nums">{counts.onTrack}</span>
-          {#if counts.ahead > 0}
-            <span class="text-[11px] text-muted-foreground">{t('ms.plusAhead', { n: counts.ahead })}</span>
-          {/if}
-        </dd>
-      </div>
-      <div class="surface-sm p-3">
-        <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-destructive" aria-hidden="true"></span> {t('milestoneStatus.behind')}
-        </dt>
-        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.behind}</dd>
-      </div>
-      <div class="surface-sm p-3" title={t('ms.dueSoonHint')}>
-        <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span class="size-2 rounded-full bg-shell" aria-hidden="true"></span> {t('ms.dueSoon')}
-        </dt>
-        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{counts.dueSoon}</dd>
-      </div>
-    </dl>
-  {/if}
-
-  {#if focusView}
-    <section
-      class="surface p-4"
-      aria-label={t('ms.focus')}
-    >
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="truncate text-lg font-semibold">{focusView.milestone.title}</h3>
-          <p class="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-            <span
-              class="size-2 shrink-0 rounded-full {scopeColor(focusView.milestone.scope).dotClass}"
-              aria-hidden="true"
-            ></span>
-            <span class="truncate">{scopeLabel(focusView.milestone.scope)}</span>
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-2">
-          <span
-            class={cn(
-              'rounded-full px-2 py-0.5 text-xs font-medium',
-              MILESTONE_STATUS_META[focusView.status].badgeClass
-            )}
-          >
-            {t(MILESTONE_STATUS_META[focusView.status].labelKey)}
-          </span>
-          <Button
-            variant="outline"
-            aria-label={t('ms.openNamed', { name: focusView.milestone.title })}
-            onclick={() => (selectedId = focusView.milestone.id)}
-          >
-            {t('common.open')}
-          </Button>
-        </div>
-      </div>
-
-      <div class="mt-3">
-        <div class="flex items-baseline justify-between gap-2 text-sm">
-          <span class="font-medium">
-            {t('ms.complete', { percent: formatPercent(focusView.progress.completionPercentage) })}
-          </span>
-          <span class="text-xs text-muted-foreground">
-            {t('ms.ofTarget', { percent: formatPercent(focusView.progress.targetPercentage) })}
-          </span>
-        </div>
-        <Progress
-          value={focusView.progress.targetProgressPercentage}
-          class="mt-2 h-2"
-          indicatorClass={MILESTONE_STATUS_META[focusView.status].indicatorClass}
-        />
-        <div class="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>{t('ms.timeUsed', { percent: formatPercent(focusView.progress.elapsedPercentage) })}</span>
-          <span>
-            {t('ms.due', { date: formatDate(focusView.milestone.dueDate) })} ·
-            {t(milestoneDue(focusView.daysRemaining).key, milestoneDue(focusView.daysRemaining).params)}
-          </span>
-        </div>
-      </div>
-
-      {#if focusView.nextTasks.length > 0}
-        <div class="mt-3 flex flex-wrap gap-2">
-          {#each focusView.nextTasks as task (task.id)}
-            <div class="flex min-h-10 items-center gap-2 rounded-xl border bg-card py-1 pl-2 pr-1">
-              <WeightBadge value={task.taskWeight} />
-              <span
-                class="max-w-52 truncate text-sm"
-                title={taskDisplayName(task, app.topicForTask(task))}
-              >
-                {taskDisplayName(task, app.topicForTask(task))}
-              </span>
-              {#if currentWeekTaskIds.has(task.id)}
-                <span
-                  class="grid size-10 place-items-center text-muted-foreground"
-                  role="img"
-                  title={t('ms.inWeek')}
-                  aria-label={t('ms.inWeek')}
-                >
-                  <Check class="size-4" />
-                </span>
-              {:else}
-                <Button data-edit
-                  variant="ghost"
-                  size="icon"
-                  class="size-10"
-                  aria-label={t('ms.addNamedToWeek', { name: taskDisplayName(task, app.topicForTask(task)) })}
-                  title={t('ms.addToWeek')}
-                  disabled={app.busy}
-                  onclick={() => app.addTaskToCurrentWeek(task.id)}
-                >
-                  <CalendarPlus class="size-4" />
-                </Button>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </section>
-  {/if}
-
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div
-      class="flex flex-wrap gap-1 rounded-3xl bg-muted p-1"
-      role="group"
-      aria-label={t('ms.filterStatus')}
-    >
-      {#each statusTabs as tab (tab.value)}
+    <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label={t('ms.filterStatus')}>
+      {#each tabs as tab (tab.value)}
         <button
           type="button"
           class={cn(
-            'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold transition-colors',
-            statusFilter === tab.value
-              ? 'bg-card text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'
+            'inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-bold transition-colors',
+            filter === tab.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
           )}
-          aria-pressed={statusFilter === tab.value}
-          onclick={() => (statusFilter = tab.value)}
+          aria-pressed={filter === tab.value}
+          onclick={() => (filter = tab.value)}
         >
           {t(tab.key)}
-          <span
-            class={cn(
-              'rounded-full px-1.5 text-[11px] tabular-nums',
-              statusFilter === tab.value ? 'bg-muted' : 'bg-muted/60'
-            )}
-          >
-            {tab.count}
-          </span>
+          <span class="text-xs tabular-nums text-muted-foreground">{groups[tab.value].length}</span>
         </button>
       {/each}
     </div>
-    <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      <Input
-        type="search"
-        class="h-10 w-full sm:w-56"
-        aria-label={t('ms.search')}
-        placeholder={t('ms.search')}
-        bind:value={milestoneQuery}
-      />
-      <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
-        aria-label={t('ms.sort')}
-        bind:value={sortMode}
-      >
-        <option value="risk">{t('ms.sortRisk')}</option>
-        <option value="due">{t('ms.sortDue')}</option>
-        <option value="progress">{t('ms.sortProgress')}</option>
-        <option value="title">{t('common.title')}</option>
-      </select>
-    </div>
-  </div>
+  {/if}
 
   <Modal
     bind:open={dialogOpen}
@@ -607,50 +403,42 @@
   {#if views.length === 0}
     <div class="surface-dashed p-8 text-center">
       <Target class="mx-auto size-8 text-muted-foreground" />
-      <h2 class="mt-3 text-base font-semibold">{t('ms.emptyTitle')}</h2>
-      <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-        {t('ms.emptyBody')}
-      </p>
-      <ul class="mx-auto mt-4 grid max-w-md gap-1.5 text-left text-sm text-muted-foreground">
-        <li>• {t('ms.emptyPoint1')}</li>
-        <li>• {t('ms.emptyPoint2')}</li>
-        <li>• {t('ms.emptyPoint3')}</li>
-      </ul>
-      <Button data-edit class="mt-5" onclick={openCreate}>
-        <Flag class="size-4" /> {t('ms.addFirst')}
-      </Button>
-    </div>
-  {:else if visibleMilestones.length === 0}
-    <div class="surface-dashed p-8 text-center">
-      <h2 class="text-base font-semibold">{t('ms.noMatch')}</h2>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {t('ms.noMatchHint')}
-      </p>
-      <Button
-        variant="outline"
-        class="mt-4"
-        onclick={() => {
-          statusFilter = 'all';
-          milestoneQuery = '';
-        }}
-      >
-        {t('ms.clearFilters')}
-      </Button>
+      <h3 class="mt-3 text-base font-semibold">{t('ms.emptyTitle')}</h3>
+      <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{t('ms.emptyBody')}</p>
+      {#if app.canEditPlan}
+        <Button class="mt-5" onclick={openCreate}>
+          <Flag class="size-4" /> {t('ms.addFirst')}
+        </Button>
+      {/if}
     </div>
   {:else}
-    <div class="grid gap-3 md:grid-cols-2">
-      {#each visibleMilestones as view (view.milestone.id)}
-        <MilestoneCard
-          {view}
-          scopeLabel={scopeLabel(view.milestone.scope)}
-          scopeColor={scopeColor(view.milestone.scope)}
-          inCurrentWeek={currentWeekTaskIds}
-          busy={app.busy}
-          onOpen={() => (selectedId = view.milestone.id)}
-          onAddTask={(taskId) => app.addTaskToCurrentWeek(taskId)}
-        />
-      {/each}
-    </div>
+    {#if groups[filter].length === 0}
+      <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">
+        {t(filter === 'active' ? 'ms.noActive' : 'ms.noneReached')}
+      </p>
+    {:else}
+      <ul class="grid gap-3 md:grid-cols-2">
+        {#each groups[filter] as view (view.milestone.id)}
+          <li>
+            <MilestoneCard
+              {view}
+              scopeLabel={scopeLabel(view.milestone.scope)}
+              scopeColor={scopeColor(view.milestone.scope)}
+              onOpen={() => (selectedId = view.milestone.id)}
+            />
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if app.canEditPlan}
+      <button
+        type="button"
+        class="surface-dashed flex min-h-11 w-full items-center justify-center gap-1.5 text-sm font-bold text-muted-foreground hover:text-foreground"
+        onclick={openCreate}
+      >
+        <Plus class="size-4" /> {t('ms.add')}
+      </button>
+    {/if}
   {/if}
 
   {#if selectedView}

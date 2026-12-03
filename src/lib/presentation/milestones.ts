@@ -14,8 +14,6 @@ import type { TaskStatus } from '#lib/domain/models/task-status.js';
 import type { MessageKey } from '#lib/i18n/en.js';
 
 export type MilestoneStatus = PaceStatus | 'reached';
-export type MilestoneFilter = 'all' | MilestoneStatus;
-export type MilestoneSort = 'risk' | 'due' | 'progress' | 'title';
 
 export interface MilestoneContext {
   readonly today: IsoDate;
@@ -33,17 +31,6 @@ export interface MilestoneView {
   /** Positive means days left, negative means days overdue. */
   readonly daysRemaining: number;
   readonly remainingTasks: readonly Task[];
-  readonly nextTasks: readonly Task[];
-}
-
-export interface MilestoneCounts {
-  readonly total: number;
-  readonly active: number;
-  readonly onTrack: number;
-  readonly behind: number;
-  readonly ahead: number;
-  readonly reached: number;
-  readonly dueSoon: number;
 }
 
 export interface MilestoneMomentumWeek {
@@ -154,82 +141,28 @@ export function buildMilestoneView(
     status: reached ? 'reached' : resolved.pace,
     reached,
     daysRemaining: daysBetween(context.today, milestone.dueDate),
-    remainingTasks,
-    nextTasks: remainingTasks.slice(0, 2)
+    remainingTasks
   };
 }
 
-export function milestoneStatusCounts(
-  views: readonly MilestoneView[]
-): MilestoneCounts {
-  const counts = {
-    total: views.length,
-    active: 0,
-    onTrack: 0,
-    behind: 0,
-    ahead: 0,
-    reached: 0,
-    dueSoon: 0
-  };
-
-  for (const view of views) {
-    if (view.reached) {
-      counts.reached += 1;
-      continue;
-    }
-    counts.active += 1;
-    if (view.status === 'behind') counts.behind += 1;
-    else if (view.status === 'ahead') counts.ahead += 1;
-    else counts.onTrack += 1;
-    if (view.daysRemaining <= 7) counts.dueSoon += 1;
-  }
-
-  return counts;
+export interface MilestoneGroups {
+  readonly active: readonly MilestoneView[];
+  readonly reached: readonly MilestoneView[];
 }
 
-export function filterMilestoneViews(
-  views: readonly MilestoneView[],
-  filter: MilestoneFilter,
-  query: string
-): readonly MilestoneView[] {
-  const needle = query.trim().toLocaleLowerCase();
-  return views.filter((view) => {
-    if (filter !== 'all' && view.status !== filter) return false;
-    if (needle === '') return true;
-    return view.milestone.title.toLocaleLowerCase().includes(needle);
-  });
-}
-
-export function sortMilestoneViews(
-  views: readonly MilestoneView[],
-  sort: MilestoneSort
-): readonly MilestoneView[] {
-  const rows = [...views];
-
-  if (sort === 'title') {
-    return rows.sort((a, b) => a.milestone.title.localeCompare(b.milestone.title));
-  }
-  if (sort === 'progress') {
-    return rows.sort(
-      (a, b) =>
-        b.progress.targetProgressPercentage - a.progress.targetProgressPercentage ||
-        a.milestone.title.localeCompare(b.milestone.title)
-    );
-  }
-  if (sort === 'due') {
-    return rows.sort(
-      (a, b) =>
-        Number(a.reached) - Number(b.reached) ||
-        a.milestone.dueDate.localeCompare(b.milestone.dueDate)
-    );
-  }
-  return rows.sort(
+/** Active and reached milestones, the riskiest first: behind, then the nearest due date. */
+export function groupMilestoneViews(views: readonly MilestoneView[]): MilestoneGroups {
+  const sorted = [...views].sort(
     (a, b) =>
       STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
       a.daysRemaining - b.daysRemaining ||
       a.progress.targetProgressPercentage - b.progress.targetProgressPercentage ||
       a.milestone.title.localeCompare(b.milestone.title)
   );
+  return {
+    active: sorted.filter((view) => !view.reached),
+    reached: sorted.filter((view) => view.reached)
+  };
 }
 
 export function milestonePaceGap(progress: MilestoneProgress): number {
