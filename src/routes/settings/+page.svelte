@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '#lib/components/page-header.svelte';
   import { i18n, LOCALES, t, type Locale } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
@@ -8,9 +9,10 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import {
+    Building2,
     ChevronRight,
+    Palette,
     RotateCcw,
-    Settings,
     Trash2,
     UserRound,
     UserPlus,
@@ -110,22 +112,18 @@
     if (confirmed) await app.deleteWorkspace();
   }
 
-  const selectClass =
-    'h-10 w-full rounded-xl border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring';
+  const selectClass = 'select-field';
 </script>
 
 <svelte:head><title>{t('shell.settings')} · Neurelium</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-5">
-  <header>
-    <h1 class="text-3xl font-bold tracking-tight">{t('shell.settings')}</h1>
-    <p class="mt-1 text-sm text-muted-foreground">{t('settings.subtitle')}</p>
-  </header>
+  <PageHeader title={t('shell.settings')} subtitle={t('settings.subtitle')} />
 
   <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-        <Settings class="size-5" />
+        <Building2 class="size-5" />
       </span>
       <div>
         <h2 class="text-sm font-semibold">{t('shell.workspace')}</h2>
@@ -229,7 +227,7 @@
             <div class="flex items-center gap-2">
               {#if app.workspaceRole === 'owner' && member.role !== 'owner'}
                 <select
-                  class={selectClass + ' h-9 w-32'}
+                  class="select-field-sm w-32"
                   value={member.role}
                   onchange={(event) =>
                     app.updateMemberRole(
@@ -306,7 +304,7 @@
   <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-        <Settings class="size-5" />
+        <Palette class="size-5" />
       </span>
       <div>
         <h2 class="text-sm font-semibold">{t('settings.appearance')}</h2>
@@ -319,7 +317,7 @@
         <Label for="language">{t('settings.language')}</Label>
         <select
           id="language"
-          class="h-11 w-full rounded-xl border bg-card px-3 text-sm"
+          class="select-field"
           value={i18n.locale}
           onchange={(event) => i18n.setLocale((event.currentTarget as HTMLSelectElement).value as Locale)}
         >
@@ -331,19 +329,27 @@
     </div>
   </section>
 
+  <a href="/account" class="flex items-center gap-3 surface p-4 hover:bg-muted/50 sm:p-5">
+    <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+      <UserRound class="size-5" />
+    </span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-sm font-semibold">{t('shell.account')}</span>
+      <span class="block text-xs text-muted-foreground">{t('settings.accountHint')}</span>
+    </span>
+    <ChevronRight class="size-5 text-muted-foreground" />
+  </a>
+
+
   <section class="surface p-4 sm:p-5">
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-sm font-semibold">{t('shell.account')}</h2>
-        <p class="mt-1 text-xs text-muted-foreground">{t('settings.accountHint')}</p>
+        <h2 class="text-sm font-semibold">{t('settings.local')}</h2>
+        <p class="mt-1 text-xs text-muted-foreground">{t('settings.localHint')}</p>
       </div>
-      <a
-        href="/account"
-        class="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
-      >
-        <UserRound class="size-4" /> {t('shell.account')}
-        <ChevronRight class="size-4" />
-      </a>
+      <Button variant="outline" onclick={resetPreferences}>
+        <RotateCcw class="size-4" /> {t('common.reset')}
+      </Button>
     </div>
   </section>
 
@@ -362,16 +368,4 @@
       </div>
     </section>
   {/if}
-
-  <section class="surface p-4 sm:p-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-sm font-semibold">{t('settings.local')}</h2>
-        <p class="mt-1 text-xs text-muted-foreground">{t('settings.localHint')}</p>
-      </div>
-      <Button variant="outline" onclick={resetPreferences}>
-        <RotateCcw class="size-4" /> {t('common.reset')}
-      </Button>
-    </div>
-  </section>
 </div>
