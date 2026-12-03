@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from '#lib/components/ui/segmented-control.svelte';
   import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -48,28 +49,16 @@
     </div>
 
     <div class="surface p-5 shadow-sm">
-      <div class="mb-5 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
-        <button
-          type="button"
-          aria-pressed={mode === 'sign-in'}
-          class="min-h-11 rounded-full text-sm font-bold transition-colors {mode === 'sign-in'
-            ? 'bg-card text-foreground shadow-sm'
-            : 'text-muted-foreground'}"
-          onclick={() => setMode('sign-in')}
-        >
-          {t('login.signIn')}
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === 'sign-up'}
-          class="min-h-11 rounded-full text-sm font-bold transition-colors {mode === 'sign-up'
-            ? 'bg-card text-foreground shadow-sm'
-            : 'text-muted-foreground'}"
-          onclick={() => setMode('sign-up')}
-        >
-          {t('login.signUp')}
-        </button>
-      </div>
+      <SegmentedControl
+        class="mb-5"
+        label={t('login.signIn')}
+        options={[
+          { value: 'sign-in', label: t('login.signIn') },
+          { value: 'sign-up', label: t('login.signUp') }
+        ]}
+        value={mode}
+        onselect={setMode}
+      />
 
       <form class="space-y-4" onsubmit={submit}>
         {#if mode === 'sign-up'}

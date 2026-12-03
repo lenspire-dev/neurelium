@@ -2,6 +2,9 @@
   import { t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Input } from '#lib/components/ui/input/index.js';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import PageHeader from '#lib/components/page-header.svelte';
+  import SegmentedControl from '#lib/components/ui/segmented-control.svelte';
   import { formatDate, formatLongDate, formatTimestamp } from '#lib/presentation/format.js';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
@@ -114,48 +117,27 @@
 <svelte:head><title>{t('logs.title')} · Neurelium</title></svelte:head>
 
 <div class="space-y-5">
-  <header class="flex flex-wrap items-end justify-between gap-3">
-    <div>
-      <h1 class="text-3xl font-bold tracking-tight">{t('logs.title')}</h1>
-      <p class="mt-1 text-sm text-muted-foreground">
-        {#if activityMode === 'completions'}
-          {t('logs.completionsShown', { n: logs.length, week: weekCount })}
-        {:else}
-          {t('logs.changesShown', { n: events.length })}
-        {/if}
-      </p>
-    </div>
-    <div class="flex rounded-full bg-muted p-1" role="group" aria-label={t('logs.type')}>
-      <button
-        type="button"
-        class="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold {activityMode ===
-        'completions'
-          ? 'bg-card text-foreground shadow-sm'
-          : 'text-muted-foreground hover:text-foreground'}"
-        aria-pressed={activityMode === 'completions'}
-        onclick={() => (activityMode = 'completions')}
-      >
-        <ListChecks class="size-3.5" /> {t('logs.completions')}
-      </button>
-      <button
-        type="button"
-        class="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold {activityMode ===
-        'changes'
-          ? 'bg-card text-foreground shadow-sm'
-          : 'text-muted-foreground hover:text-foreground'}"
-        aria-pressed={activityMode === 'changes'}
-        onclick={() => (activityMode = 'changes')}
-      >
-        <History class="size-3.5" /> {t('logs.changes')}
-      </button>
-    </div>
-  </header>
+  <PageHeader
+    title={t('logs.title')}
+    subtitle={activityMode === 'completions'
+      ? t('logs.completionsShown', { n: logs.length, week: weekCount })
+      : t('logs.changesShown', { n: events.length })}
+    back={{ href: '/dashboard', label: t('nav.dashboard') }}
+  />
+  <SegmentedControl
+    label={t('logs.type')}
+    options={[
+      { value: 'completions', label: t('logs.completions'), icon: ListChecks },
+      { value: 'changes', label: t('logs.changes'), icon: History }
+    ]}
+    bind:value={activityMode}
+  />
 
   {#if activityMode === 'completions'}
     <div class="flex flex-wrap items-center gap-1.5 surface-sm p-2">
       <span class="px-1 text-xs font-medium text-muted-foreground">{t('logs.sortFilter')}</span>
       <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
+        class="select-field-sm"
         aria-label={t('logs.sort')}
         bind:value={activitySort}
       >
@@ -165,7 +147,7 @@
         <option value="task">{t('logs.byTitle')}</option>
       </select>
       <select
-        class="h-10 rounded-xl border bg-card px-2 text-xs"
+        class="select-field-sm"
         aria-label={t('logs.filterTopic')}
         bind:value={topicFilter}
       >
@@ -226,9 +208,7 @@
             : t('logs.noMatchHint')}
         </p>
         {#if app.activityLogs.length === 0}
-          <a href="/tasks" class="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
-            {t('turtle.planWeek')}
-          </a>
+          <Button href="/tasks" class="mt-4">{t('turtle.planWeek')}</Button>
         {/if}
       </div>
     {/if}

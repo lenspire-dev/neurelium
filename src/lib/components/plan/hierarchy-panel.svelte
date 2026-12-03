@@ -484,8 +484,11 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
 
 
 <div class="space-y-4">
-  <header class="flex items-center justify-between gap-2">
-    <h2 class="text-xl font-bold tracking-tight">{searching ? t('h.searchTitle') : t('h.title')}</h2>
+  <header class="flex min-h-11 items-center justify-between gap-2">
+    <h2 class={searching ? 'text-xl font-bold tracking-tight' : 'sr-only'}>
+      {searching ? t('h.searchTitle') : t('h.title')}
+    </h2>
+    {#if !searching}<span aria-hidden="true"></span>{/if}
     <div class="flex items-center">
       {#if app.categories.length > 0}
         <button
@@ -873,7 +876,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         <Label for="category-status">{t('common.status')}</Label>
         <select
           id="category-status"
-          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
+          class="select-field"
           bind:value={categoryStatus}
         >
           <option value="auto">{t('h.automatic')}</option>
@@ -934,7 +937,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         <Label for="task-status">{t('common.status')}</Label>
         <select
           id="task-status"
-          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
+          class="select-field"
           bind:value={taskStatus}
         >
           {#each TASK_STATUS_META as meta (meta.value)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from '#lib/components/ui/segmented-control.svelte';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
@@ -204,25 +205,14 @@
 
 
 <div class="space-y-4">
-  <h2 class="flex min-h-11 items-center text-xl font-bold tracking-tight">{t('ms.title')}</h2>
+  <h2 class="sr-only">{t('ms.title')}</h2>
 
   {#if views.length > 0}
-    <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label={t('ms.filterStatus')}>
-      {#each tabs as tab (tab.value)}
-        <button
-          type="button"
-          class={cn(
-            'inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-bold transition-colors',
-            filter === tab.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-          )}
-          aria-pressed={filter === tab.value}
-          onclick={() => (filter = tab.value)}
-        >
-          {t(tab.key)}
-          <span class="text-xs tabular-nums text-muted-foreground">{groups[tab.value].length}</span>
-        </button>
-      {/each}
-    </div>
+    <SegmentedControl
+      label={t('ms.filterStatus')}
+      options={tabs.map((tab) => ({ value: tab.value, label: t(tab.key), count: groups[tab.value].length }))}
+      bind:value={filter}
+    />
   {/if}
 
   <Modal
@@ -392,7 +382,7 @@
         </div>
       </div>
       <div class="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onclick={() => (dialogOpen = false)}>{t('common.cancel')}</Button>
+        <Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>{t('common.cancel')}</Button>
         <Button type="submit" disabled={app.busy}>
           {t(editing === null ? 'ms.create' : 'ms.saveChanges')}
         </Button>

@@ -85,7 +85,7 @@
   }}
 >
   {#if options.length === 0}
-    <div class="mt-4 rounded-2xl border-2 border-dashed p-4 text-sm text-muted-foreground">
+    <div class="mt-4 surface-dashed p-4 text-sm text-muted-foreground">
       {t('quickAdd.noTopics')}
       <a href="/tasks" class="font-medium text-primary hover:underline" onclick={() => (ui.quickAddOpen = false)}>
         {t('quickAdd.openTasks')}
@@ -97,7 +97,7 @@
         <Label for="quick-topic">{t('quickAdd.topic')}</Label>
         <select
           id="quick-topic"
-          class="h-11 w-full rounded-xl border bg-card px-3 text-sm"
+          class="select-field"
           bind:value={topicId}
         >
           {#each options as option (option.topic.id)}

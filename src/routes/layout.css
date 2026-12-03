@@ -147,6 +147,15 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 75%, transparent);
 }
 
+@utility select-field {
+  @apply h-11 w-full rounded-xl border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+/* Compact select for filter bars. */
+@utility select-field-sm {
+  @apply h-10 min-w-0 rounded-xl border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
 @utility surface-dashed {
   border-radius: calc(var(--radius) + 0.625rem);
   border: 2px dashed var(--border);

@@ -96,7 +96,7 @@
         <div class="mt-1.5">
           <div class="flex items-center gap-1">
           <select
-            class="h-10 rounded-xl border bg-card px-2 text-xs"
+            class="select-field-sm"
             aria-label={t('filter.sortTasks')}
             value={sort}
             onchange={changeSort}

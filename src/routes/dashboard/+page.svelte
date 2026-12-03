@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
+  import PageHeader from '#lib/components/page-header.svelte';
   import WeekShell from '#lib/components/week-shell.svelte';
   import StreakCalendar from '#lib/components/streak-calendar.svelte';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
@@ -33,7 +34,7 @@
 <svelte:head><title>{t('nav.dashboard')} · Neurelium</title></svelte:head>
 
 <div class="space-y-4">
-  <h1 class="text-3xl font-bold tracking-tight">{t('nav.dashboard')}</h1>
+  <PageHeader title={t('nav.dashboard')} />
 
   <div class="grid gap-4 lg:grid-cols-2">
     <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>

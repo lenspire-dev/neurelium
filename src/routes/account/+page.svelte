@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '#lib/components/page-header.svelte';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
@@ -113,10 +114,11 @@
 <svelte:head><title>{t('shell.account')} · Neurelium</title></svelte:head>
 
 <div class="mx-auto max-w-2xl space-y-5">
-  <header>
-    <h1 class="text-3xl font-bold tracking-tight">{t('shell.account')}</h1>
-    <p class="mt-1 text-sm text-muted-foreground">{t('account.subtitle')}</p>
-  </header>
+  <PageHeader
+    title={t('shell.account')}
+    subtitle={t('account.subtitle')}
+    back={{ href: '/settings', label: t('shell.settings') }}
+  />
 
   {#if localError}
     <p class="rounded-2xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
