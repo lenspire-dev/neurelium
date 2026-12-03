@@ -17,6 +17,7 @@
   let weight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let addToWeek = $state(true);
   let error = $state<string | null>(null);
+  let submitting = $state(false);
 
   let options = $derived(
     app.topics
@@ -41,6 +42,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (submitting) return;
     if (topicId === '') {
       error = t('quickAdd.pickTopic');
       return;
@@ -50,14 +52,25 @@
       return;
     }
     const selectedTopic = topicId as Topic['id'];
-    const name = title.trim();
-    ui.quickAddOpen = false;
-    const taskId = await app.addTask(selectedTopic, name, weight);
-    if (taskId !== null && addToWeek) {
-      if (app.weekStart !== startOfWeek(app.today)) await app.setWeek(startOfWeek(app.today));
-      await app.addTaskToCurrentWeek(taskId);
+    error = null;
+    submitting = true;
+    try {
+      const taskId = await app.addTask(selectedTopic, title.trim(), weight);
+      if (taskId === null) {
+        // Keep the sheet and what was typed, so it can be retried.
+        error = app.error ?? t('error.generic');
+        return;
+      }
+      const toWeek = addToWeek;
+      ui.quickAddOpen = false;
+      reset();
+      if (toWeek) {
+        if (app.weekStart !== startOfWeek(app.today)) await app.setWeek(startOfWeek(app.today));
+        await app.addTaskToCurrentWeek(taskId);
+      }
+    } finally {
+      submitting = false;
     }
-    reset();
   }
 </script>
 
@@ -110,7 +123,7 @@
       {#if error}
         <p class="text-sm text-destructive" role="alert">{error}</p>
       {/if}
-      <Button type="submit" class="h-11 w-full" disabled={app.busy}>{t('quickAdd.submit')}</Button>
+      <Button type="submit" class="h-11 w-full" disabled={app.busy || submitting}>{t('quickAdd.submit')}</Button>
     </form>
   {/if}
 </Modal>
