@@ -50,13 +50,18 @@ export const tr: Record<MessageKey, string> = {
   'importance.moderate': 'orta',
   'importance.low': 'düşük',
 
-  'reason.rebalance':
-    'Bu hafta {focus} ağırlıktaydı ({focusWeight} ağırlık). {category} {importance} öncelikli ama {activity}.',
-  'reason.activityNone': 'henüz hiç çalışılmadı',
-  'reason.activitySome': 'sadece {n} ağırlık yapıldı',
+  'reason.rebalance': '{when} {focus} ağırlıktaydı. {category} {importance} öncelikli ama {activity}.',
+  'reason.when.today': 'Bugün',
+  'reason.when.yesterday': 'Dün',
+  'reason.when.recently': 'Son günlerde',
+  'reason.activityNone': 'son günlerde neredeyse hiç çalışılmadı',
+  'reason.activitySome': 'son günlerde daha az çalışıldı',
   'reason.fresh': 'Bu hafta henüz bir şey yapılmadı. {category} {importance} öncelikli ve {remaining} ağırlık kaldı.',
   'reason.remaining': '{category} {importance} öncelikli, {remaining} ağırlık kaldı ({completed} yapıldı).',
 
+  'weekShell.label': 'Haftanın kabuğu: {n} gün hedef tuttu',
+  'weekShell.daysMet': '{n} gün hedef tuttu',
+  'turtle.says': 'Kaplumbağa diyor ki',
   'turtle.cardLabel': 'Kaplumbağanın önerisi',
   'turtle.next': 'Sırada {name} var.',
   'turtle.emptyTitle': 'Bu hafta boş',

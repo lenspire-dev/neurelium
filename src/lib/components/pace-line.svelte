@@ -13,11 +13,11 @@
         {t('pace.line', { progress: pace.progressPercent, target: pace.targetPercent })}
       </span>
       {#if pace.status === 'on-track'}
-        <span class="rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+        <span class="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
           {t('pace.onTrack')}
         </span>
       {:else}
-        <span class="rounded-full bg-amber-500/10 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">
+        <span class="rounded-full bg-shell-muted px-2 py-0.5 font-medium text-shell-foreground dark:text-shell">
           {t('pace.behind', { n: pace.gapPercent })}
         </span>
       {/if}
@@ -28,7 +28,7 @@
       aria-label={t('pace.line', { progress: pace.progressPercent, target: pace.targetPercent })}
     >
       <div
-        class="h-full rounded-full {pace.status === 'on-track' ? 'bg-emerald-500' : 'bg-primary'}"
+        class="h-full rounded-full {pace.status === 'on-track' ? 'bg-moss' : 'bg-primary'}"
         style:width={`${Math.min(100, pace.progressPercent)}%`}
       ></div>
       <div

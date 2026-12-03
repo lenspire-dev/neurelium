@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
-		<meta name="theme-color" content="#bd0032" />
+		<meta name="theme-color" content="#1e3b2f" />
 		<script>
 			(() => {
 				try {
@@ -17,7 +17,7 @@
 					document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 					document
 						.querySelector('meta[name="theme-color"]')
-						?.setAttribute('content', dark ? '#0a0a0a' : '#bd0032');
+						?.setAttribute('content', dark ? '#121a16' : '#1e3b2f');
 				} catch {
 					/* theme is a progressive enhancement */
 				}
@@ -27,6 +27,12 @@
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="Neurelium" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500..700&display=swap"
+		/>
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" href="/icon.svg" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />

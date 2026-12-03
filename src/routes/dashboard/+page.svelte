@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
-  import ProgressRing from '#lib/components/progress-ring.svelte';
+  import WeekShell from '#lib/components/week-shell.svelte';
   import StreakCalendar from '#lib/components/streak-calendar.svelte';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import { categoryBalance, dailyCompletion, weekWeights } from '#lib/presentation/dashboard.js';
@@ -37,7 +37,7 @@
   <section class="grid grid-cols-2 gap-3">
     <div class="rounded-2xl border bg-card p-4">
       <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Flame class="size-3.5 text-amber-600" aria-hidden="true" />{t('streak.current')}
+        <Flame class="size-3.5 text-shell" aria-hidden="true" />{t('streak.current')}
       </p>
       <p class="mt-1 text-3xl font-semibold tabular-nums">{streak.current}</p>
       <p class="text-xs text-muted-foreground">{t('streak.days', { n: streak.current })}</p>
@@ -57,9 +57,9 @@
   </section>
 
   <section class="flex items-center gap-4 rounded-2xl border bg-card p-4" aria-label={t('plan.progress')}>
-    <ProgressRing value={progress} size={72} label={t('plan.progressLabel', { n: Math.round(progress) })} />
+    <WeekShell size={96} />
     <div class="text-sm">
-      <p class="font-semibold">{t('plan.weekDone', { n: Math.round(progress) })}</p>
+      <p class="font-heading text-2xl font-bold tabular-nums">{Math.round(progress)}%</p>
       {#if pace !== null}
         <p class="text-muted-foreground">
           {t('plan.target', { n: pace.targetPercent })} ·

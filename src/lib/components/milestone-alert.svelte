@@ -10,9 +10,9 @@
 {#if first !== undefined}
   <a
     href="/tasks?tab=milestones"
-    class="flex min-h-12 items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm"
+    class="flex min-h-12 items-center gap-3 rounded-xl border border-shell/40 bg-shell-muted px-3 py-2 text-sm"
   >
-    <Target class="size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+    <Target class="size-4 shrink-0 text-shell-foreground dark:text-shell" aria-hidden="true" />
     <span class="min-w-0 flex-1">
       <span class="block truncate font-medium">
         {t('milestoneAlert.behind', { name: first.milestone.title })}

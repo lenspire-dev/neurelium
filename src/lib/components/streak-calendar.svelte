@@ -20,9 +20,9 @@
   });
 
   const tone: Record<DayOutcome | 'future', string> = {
-    met: 'bg-emerald-500',
+    met: 'bg-moss',
     missed: 'bg-primary/25',
-    pending: 'bg-amber-400/70',
+    pending: 'bg-shell/50',
     skip: 'bg-muted',
     future: 'bg-transparent border border-dashed border-border'
   };
@@ -45,7 +45,7 @@
     {/each}
   </div>
   <div class="flex flex-wrap gap-3 text-xs text-muted-foreground">
-    <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-emerald-500"></span>{t('streak.outcome.met')}</span>
+    <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-moss"></span>{t('streak.outcome.met')}</span>
     <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-primary/25"></span>{t('streak.outcome.missed')}</span>
     <span class="flex items-center gap-1"><span class="size-2.5 rounded-sm bg-muted"></span>{t('streak.outcome.skip')}</span>
   </div>

@@ -49,12 +49,18 @@ export const en = {
   'importance.low': 'low',
 
   'reason.rebalance':
-    'You focused on {focus} this week ({focusWeight} weight). {category} has {importance} priority but {activity}.',
-  'reason.activityNone': 'nothing done yet',
-  'reason.activitySome': 'only {n} weight done',
+    'You focused on {focus} {when}. {category} has {importance} priority but {activity}.',
+  'reason.when.today': 'today',
+  'reason.when.yesterday': 'yesterday',
+  'reason.when.recently': 'in the last few days',
+  'reason.activityNone': 'had no study time lately',
+  'reason.activitySome': 'had less study time lately',
   'reason.fresh': 'Nothing is done yet this week. {category} has {importance} priority with {remaining} weight left.',
   'reason.remaining': '{category} has {importance} priority with {remaining} weight left ({completed} done).',
 
+  'weekShell.label': 'This week’s shell: {n} days on target',
+  'weekShell.daysMet': '{n} days on target',
+  'turtle.says': 'The turtle says',
   'turtle.cardLabel': 'Turtle suggestion',
   'turtle.next': '{name} is next.',
   'turtle.emptyTitle': 'This week is empty',

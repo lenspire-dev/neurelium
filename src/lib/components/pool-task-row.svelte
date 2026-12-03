@@ -7,7 +7,7 @@
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
   import type { Task } from '#lib/domain/models/hierarchy.js';
   import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
-  import { Check, Circle } from '@lucide/svelte';
+  import { Check } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
 
   let {
@@ -46,30 +46,34 @@
   }
 </script>
 
-<li class="flex flex-wrap items-center gap-2 rounded-xl border border-l-[3px] bg-background p-2 {color.borderClass}">
+<li class="flex flex-wrap items-center gap-3 rounded-2xl bg-card px-3 py-2.5 shadow-[0_1px_0_var(--border)]">
   {#if app.canRecordProgress}
     <button
       type="button"
-      class="grid size-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 {done
-        ? 'bg-emerald-500 text-white'
-        : 'text-muted-foreground hover:bg-muted'}"
+      class="grid size-11 shrink-0 place-items-center rounded-full transition-transform active:scale-90 disabled:opacity-40"
       aria-label={done ? t('row.markNotDone', { name }) : t('row.markDone', { name })}
       aria-pressed={done}
       disabled={!canToggle}
       onclick={toggle}
     >
-      {#if done}<Check class="size-5" />{:else}<Circle class="size-6" />{/if}
+      <span
+        class="grid size-7 place-items-center rounded-full transition-colors {done
+          ? `${color.dotClass} text-white`
+          : `ring-2 ring-inset ${color.ringClass}`}"
+        aria-hidden="true"
+      >
+        {#if done}<Check class="size-4" strokeWidth={3} />{/if}
+      </span>
     </button>
+  {:else}
+    <span class="ml-2 size-3 shrink-0 rounded-full {color.dotClass}" aria-hidden="true"></span>
   {/if}
   <div class="min-w-0 flex-1">
-    <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium {done ? 'text-muted-foreground line-through' : ''}">
+    <p class="flex min-w-0 items-center gap-1.5 text-[15px] font-bold {done ? 'text-muted-foreground line-through decoration-2' : ''}">
       {#if task.icon !== null}<span aria-hidden="true">{task.icon}</span>{/if}
       <span class="truncate">{name}</span>
     </p>
-    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span class="size-2 shrink-0 rounded-full {color.dotClass}" aria-hidden="true"></span>
-      <span class="truncate">{category?.name ?? t('common.topic')}</span>
-    </p>
+    <p class="mt-0.5 truncate text-xs text-muted-foreground">{category?.name ?? t('common.topic')}</p>
   </div>
   <WeightBadge value={task.taskWeight} />
   {#if actions}

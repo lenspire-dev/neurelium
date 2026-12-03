@@ -58,7 +58,7 @@ class ThemeStore {
     root.style.colorScheme = resolved;
     document
       .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      ?.setAttribute('content', resolved === 'dark' ? '#0a0a0a' : '#bd0032');
+      ?.setAttribute('content', resolved === 'dark' ? '#121a16' : '#1e3b2f');
   }
 }
 

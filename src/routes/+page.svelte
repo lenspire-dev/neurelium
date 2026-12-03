@@ -3,7 +3,7 @@
   import { app } from '#lib/state/app.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
   import TurtleCard from '#lib/components/turtle-card.svelte';
-  import ProgressRing from '#lib/components/progress-ring.svelte';
+  import WeekShell from '#lib/components/week-shell.svelte';
   import MilestoneAlert from '#lib/components/milestone-alert.svelte';
   import WeekCloseCard from '#lib/components/week-close-card.svelte';
   import DayStrip from '#lib/components/day-strip.svelte';
@@ -38,6 +38,7 @@
   );
   let doneItems = $derived(pool.filter((item) => item.entry.status === 'done'));
   let dayLogs = $derived(app.logsOnDate(selectedDay));
+  let daysMet = $derived(app.dayResults(1).filter((day) => day.outcome === 'met').length);
 
   function completed(entryId: string, taskName: string) {
     prompt = { entryId, taskName };
@@ -49,7 +50,7 @@
 <div class="space-y-4">
   <header>
     <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t('plan.today')}</p>
-    <h1 class="text-2xl font-semibold tracking-tight">
+    <h1 class="text-3xl font-bold leading-tight tracking-tight">
       {i18n.date(app.today, { weekday: 'long', day: 'numeric', month: 'long' })}
     </h1>
   </header>
@@ -57,17 +58,18 @@
   <TurtleCard oncompleted={completed} />
 
   {#if pool.length > 0}
-    <section class="flex items-center gap-4 rounded-2xl border bg-card p-4" aria-label={t('plan.progress')}>
-      <ProgressRing value={progress} label={t('plan.progressLabel', { n: Math.round(progress) })} />
+    <section class="flex items-center gap-4" aria-label={t('plan.progress')}>
+      <WeekShell size={124} />
       <div class="min-w-0 flex-1 text-sm">
-        <p class="font-semibold">{t('plan.weekDone', { n: Math.round(progress) })}</p>
+        <p class="font-heading text-3xl font-bold leading-none tabular-nums">{Math.round(progress)}%</p>
+        <p class="mt-1 font-bold">{t('weekShell.daysMet', { n: daysMet })}</p>
         {#if pace !== null}
           <p class="text-muted-foreground">
             {t('plan.target', { n: pace.targetPercent })} ·
             {#if pace.status === 'on-track'}
-              <span class="font-medium text-emerald-700 dark:text-emerald-300">{t('pace.onTrack')}</span>
+              <span class="font-medium text-primary">{t('pace.onTrack')}</span>
             {:else}
-              <span class="font-medium text-amber-700 dark:text-amber-300">{t('pace.behind', { n: pace.gapPercent })}</span>
+              <span class="font-medium text-shell-foreground dark:text-shell">{t('pace.behind', { n: pace.gapPercent })}</span>
             {/if}
           </p>
         {/if}

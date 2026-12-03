@@ -42,7 +42,7 @@
         class="mt-0.5 size-1.5 rounded-full {day.outcome === 'met'
           ? selected === day.date
             ? 'bg-primary-foreground'
-            : 'bg-emerald-500'
+            : 'bg-moss'
           : day.active
             ? selected === day.date
               ? 'bg-primary-foreground/70'

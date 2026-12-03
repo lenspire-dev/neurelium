@@ -59,6 +59,8 @@ export interface RecommendationReason {
   readonly remainingWeight: number;
   /** The category that received most focus this week (`rebalance` only). */
   readonly focusCategoryName: string | null;
+  /** When the focus category was last studied (`rebalance` only). */
+  readonly focusWhen: 'today' | 'yesterday' | 'recently' | null;
   readonly focusWeight: number;
 }
 

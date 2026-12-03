@@ -9,7 +9,7 @@
 <a
   href="/dashboard"
   class="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold tabular-nums {streak > 0
-    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+    ? 'bg-shell text-shell-foreground'
     : 'bg-muted text-muted-foreground'}"
   aria-label={t('streak.badge', { n: streak })}
 >

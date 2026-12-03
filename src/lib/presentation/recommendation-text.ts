@@ -15,13 +15,13 @@ export function recommendationText(recommendation: StudyRecommendation, t: Trans
   if (reason.kind === 'rebalance') {
     return t('reason.rebalance', {
       focus: reason.focusCategoryName ?? '',
-      focusWeight: round(reason.focusWeight),
+      when: t(`reason.when.${reason.focusWhen ?? 'recently'}`),
       category: category.name,
       importance,
       activity:
         reason.completedWeight === 0
           ? t('reason.activityNone')
-          : t('reason.activitySome', { n: round(reason.completedWeight) })
+          : t('reason.activitySome')
     });
   }
   if (reason.kind === 'fresh-week') {

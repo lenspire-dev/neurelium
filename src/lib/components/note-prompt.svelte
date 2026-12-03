@@ -27,7 +27,7 @@
   role="status"
 >
   <div class="flex items-center gap-2">
-    <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
+    <CheckCircle2 class="size-4 shrink-0 text-moss" />
     <p class="min-w-0 flex-1 truncate text-sm font-medium">{t('note.done', { name: taskName })}</p>
     {#if !open}
       <Button variant="ghost" size="sm" class="h-10" onclick={() => (open = true)}>{t('note.add')}</Button>

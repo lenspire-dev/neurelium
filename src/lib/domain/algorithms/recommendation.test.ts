@@ -154,12 +154,12 @@ describe('recommendStudyTasks', () => {
     );
 
     expect(result.primary?.task.id).toBe(asTaskId('physics-remaining'));
-    expect(result.primary?.explanation).toContain('focused heavily on Math this week (20 weight)');
+    expect(result.primary?.explanation).toContain('focused heavily on Math recently (20 weight)');
     expect(result.primary?.explanation).toContain('Physics has high importance');
     expect(result.primary?.explanation).toContain('zero activity');
   });
 
-  test('ignores activity before the week and after today', () => {
+  test('ignores activity older than seven days and after today', () => {
     const base = context({
       categories: [category('Math', 5), category('Physics', 5)],
       topics: [topic('math-topic', 'Math'), topic('physics-topic', 'Physics')],
@@ -177,7 +177,7 @@ describe('recommendStudyTasks', () => {
       context({
         ...base,
         activityLogs: [
-          log('log-before', 'math-task', '2026-10-25'),
+          log('log-old', 'math-task', '2026-10-21'),
           log('log-future', 'math-task', '2026-10-29'),
         ],
       })
@@ -185,6 +185,54 @@ describe('recommendStudyTasks', () => {
 
     expect(withOutOfRangeLogs.primary?.task.id).toBe(baseline.primary?.task.id);
     expect(withOutOfRangeLogs.primary?.score).toBe(baseline.primary?.score);
+  });
+
+  test('recent days count more than earlier days', () => {
+    const base = context({
+      categories: [category('Math', 5), category('Physics', 5)],
+      topics: [topic('math-topic', 'Math'), topic('physics-topic', 'Physics')],
+      tasks: [
+        task('math-task', 'math-topic', 5),
+        task('math-done', 'math-topic', 4),
+        task('physics-task', 'physics-topic', 5),
+        task('physics-done', 'physics-topic', 6),
+      ],
+      poolEntries: [entry('entry-math', 'math-task'), entry('entry-physics', 'physics-task')],
+    });
+    // Physics (6) was done two days ago (x0.5 = 3), math (4) yesterday (x1 = 4):
+    // yesterday weighs more, so physics is suggested.
+    const result = recommendStudyTasks(
+      context({
+        ...base,
+        activityLogs: [
+          log('log-physics', 'physics-done', '2026-10-26'),
+          log('log-math', 'math-done', '2026-10-27'),
+        ],
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('physics-task'));
+    expect(result.primary?.reason.kind).toBe('rebalance');
+    expect(result.primary?.reason.focusCategoryName).toBe('Math');
+    expect(result.primary?.reason.focusWhen).toBe('yesterday');
+  });
+
+  test('counts last week within the seven-day window', () => {
+    const result = recommendStudyTasks(
+      context({
+        categories: [category('Math', 5), category('Physics', 5)],
+        topics: [topic('math-topic', 'Math'), topic('physics-topic', 'Physics')],
+        tasks: [
+          task('math-task', 'math-topic', 5),
+          task('math-done', 'math-topic', 6),
+          task('physics-task', 'physics-topic', 5),
+        ],
+        poolEntries: [entry('entry-math', 'math-task'), entry('entry-physics', 'physics-task')],
+        activityLogs: [log('log-sunday', 'math-done', '2026-10-25')],
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('physics-task'));
   });
 
   test('excludes tasks already completed in the selected week', () => {
@@ -233,7 +281,7 @@ describe('recommendStudyTasks', () => {
     );
 
     expect(result.primary?.task.id).toBe(asTaskId('physics-remaining'));
-    expect(result.primary?.explanation).toContain('(20 weight)');
+    expect(result.primary?.explanation).toContain('(15 weight)');
   });
 
   test('counts activity for tasks that are no longer in the pool', () => {

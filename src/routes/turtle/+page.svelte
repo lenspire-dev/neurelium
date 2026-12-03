@@ -38,7 +38,7 @@
     <h1 class="mt-2 text-xl font-semibold">{headline}</h1>
     {#if streak.current > 0}
       <p class="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-        <Flame class="size-4 text-amber-600" aria-hidden="true" />
+        <Flame class="size-4 text-shell" aria-hidden="true" />
         {t('turtlePage.streak', { n: streak.current })}
       </p>
     {/if}

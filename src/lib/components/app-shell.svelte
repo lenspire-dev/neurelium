@@ -202,7 +202,7 @@
     <div class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 md:py-8">
       {#if app.workspaceRole === 'viewer'}
         <div
-          class="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
+          class="mb-4 rounded-lg border border-shell/40 bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
           role="status"
         >
           {t('shell.viewOnly')}

@@ -25,28 +25,33 @@
   }
 </script>
 
-<section class="rounded-2xl bg-primary/10 p-4" aria-label={t('turtle.cardLabel')}>
+<section class="rounded-3xl bg-primary p-4 text-primary-foreground" aria-label={t('turtle.cardLabel')}>
   <div class="flex items-end gap-3">
     <div class="min-w-0 flex-1">
-      <div class="relative rounded-2xl rounded-bl-md bg-card p-3 text-sm shadow-sm">
+      <p class="text-xs opacity-75">{t('turtle.says')}</p>
+      <div class="mt-1 text-sm">
         {#if primary !== null}
-          <p class="font-semibold leading-snug">
-            {#if primary.task.icon !== null}<span aria-hidden="true">{primary.task.icon} </span>{/if}{t('turtle.next', { name })}
+          <p class="font-heading text-xl font-bold leading-tight">
+            {#if primary.task.icon !== null}<span aria-hidden="true">{primary.task.icon} </span>{/if}{name}
           </p>
-          <p class="mt-1 text-muted-foreground">{recommendationText(primary, t)}</p>
+          <p class="mt-1.5 leading-snug opacity-85">{recommendationText(primary, t)}</p>
         {:else if poolEmpty}
-          <p class="font-semibold">{t('turtle.emptyTitle')}</p>
-          <p class="mt-1 text-muted-foreground">
+          <p class="font-heading text-xl font-bold">{t('turtle.emptyTitle')}</p>
+          <p class="mt-1.5 opacity-85">
             {app.canEditPlan ? t('turtle.emptyEditor') : t('turtle.emptyLearner')}
           </p>
         {:else}
-          <p class="font-semibold">{t('turtle.allDoneTitle')}</p>
-          <p class="mt-1 text-muted-foreground">{t('turtle.allDoneBody')}</p>
+          <p class="font-heading text-xl font-bold">{t('turtle.allDoneTitle')}</p>
+          <p class="mt-1.5 opacity-85">{t('turtle.allDoneBody')}</p>
         {/if}
       </div>
       {#if primary !== null && app.canRecordProgress}
         <div class="mt-3 flex gap-2">
-          <Button class="h-11 flex-1 sm:flex-none" onclick={done} disabled={app.busy}>
+          <Button
+            class="h-11 rounded-full bg-shell px-5 font-bold text-shell-foreground hover:bg-shell/90"
+            onclick={done}
+            disabled={app.busy}
+          >
             <Check class="size-4" />
             {t('common.done')}
           </Button>
@@ -54,7 +59,7 @@
       {:else if poolEmpty && app.canEditPlan}
         <a
           href="/tasks?tab=hierarchy"
-          class="mt-3 inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+          class="mt-3 inline-flex h-11 items-center rounded-full bg-shell px-5 text-sm font-bold text-shell-foreground"
         >
           {t('turtle.planWeek')}
         </a>

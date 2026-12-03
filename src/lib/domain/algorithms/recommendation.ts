@@ -8,7 +8,7 @@ import type { ActivityLog } from '../models/execution';
 import type { Category, Task, Topic } from '../models/hierarchy';
 import type { CategoryId, TaskId } from '../models/identifiers';
 import type { WeeklyPoolEntry } from '../models/planning';
-import { isWithinDateRange } from './week';
+import { daysBetween, isWithinDateRange } from './week';
 
 export interface RecommendationContext {
   readonly weekStart: WeekStart;
@@ -21,6 +21,16 @@ export interface RecommendationContext {
 }
 
 const DEFAULT_LIMIT = 3;
+
+/**
+ * How much a completion counts towards a category's recent focus, by days ago.
+ * Today and yesterday count fully; older days fade out; older than a week is ignored.
+ */
+export const RECENCY_WEIGHTS: readonly number[] = [1, 1, 0.5, 0.25, 0.1, 0.1, 0.1];
+
+export function recencyWeight(daysAgo: number): number {
+  return RECENCY_WEIGHTS[daysAgo] ?? 0;
+}
 const IMPORTANCE_FACTOR = 2;
 
 interface CandidateCategory {
@@ -33,6 +43,7 @@ interface CandidateCategory {
 interface Focus {
   readonly category: Category;
   readonly completedWeight: number;
+  readonly when: 'today' | 'yesterday' | 'recently';
 }
 
 export function recommendStudyTasks(
@@ -52,17 +63,22 @@ export function recommendStudyTasks(
 
   const completedTaskIds = new Set<TaskId>(weekLogs.map((log) => log.taskId));
   const activityByCategory = new Map<CategoryId, number>();
+  const latestDaysAgo = new Map<CategoryId, number>();
   let totalCompletedWeight = 0;
 
-  for (const log of weekLogs) {
+  for (const log of context.activityLogs) {
+    const daysAgo = daysBetween(log.completedDate, context.today);
+    const factor = daysAgo < 0 ? 0 : recencyWeight(daysAgo);
+    if (factor === 0) continue;
     const category = categoryForLog(log, taskById, topicById, categoryById);
     if (category === null) continue;
-    const weight = taskById.get(log.taskId)?.taskWeight ?? 0;
-    if (weight < 0) continue;
+    const weight = (taskById.get(log.taskId)?.taskWeight ?? 0) * factor;
+    if (weight <= 0) continue;
     activityByCategory.set(
       category.id,
       (activityByCategory.get(category.id) ?? 0) + weight
     );
+    latestDaysAgo.set(category.id, Math.min(latestDaysAgo.get(category.id) ?? daysAgo, daysAgo));
     totalCompletedWeight += weight;
   }
 
@@ -107,7 +123,7 @@ export function recommendStudyTasks(
     0
   );
 
-  const focus = findFocus(activityByCategory, categoryById);
+  const focus = findFocus(activityByCategory, categoryById, latestDaysAgo);
   const averageImportance = totalImportance / candidates.length;
 
   const ranked = candidates
@@ -178,7 +194,8 @@ function categoryForLog(
 
 function findFocus(
   activityByCategory: ReadonlyMap<CategoryId, number>,
-  categoryById: ReadonlyMap<CategoryId, Category>
+  categoryById: ReadonlyMap<CategoryId, Category>,
+  latestDaysAgo: ReadonlyMap<CategoryId, number>
 ): Focus | null {
   let focus: Focus | null = null;
   for (const [categoryId, completedWeight] of activityByCategory) {
@@ -190,7 +207,12 @@ function findFocus(
       (completedWeight === focus.completedWeight &&
         category.id.localeCompare(focus.category.id) < 0)
     ) {
-      focus = { category, completedWeight };
+      const daysAgo = latestDaysAgo.get(categoryId) ?? 2;
+      focus = {
+        category,
+        completedWeight,
+        when: daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : 'recently'
+      };
     }
   }
   return focus;
@@ -224,7 +246,7 @@ function explain(input: {
       input.completedWeight === 0
         ? 'zero activity'
         : `only ${formatNumber(input.completedWeight)} completed weight`;
-    return `Suggested because you focused heavily on ${input.focus.category.name} this week (${formatNumber(input.focus.completedWeight)} weight), and ${input.category.name} has ${importance} importance but ${activity}.`;
+    return `Suggested because you focused heavily on ${input.focus.category.name} recently (${formatNumber(input.focus.completedWeight)} weight), and ${input.category.name} has ${importance} importance but ${activity}.`;
   }
 
   if (input.totalCompletedWeight === 0) {
@@ -258,6 +280,7 @@ function reasonFor(input: {
     completedWeight: input.completedWeight,
     remainingWeight: input.remainingWeight,
     focusCategoryName: rebalance ? (input.focus?.category.name ?? null) : null,
+    focusWhen: rebalance ? (input.focus?.when ?? null) : null,
     focusWeight: rebalance ? (input.focus?.completedWeight ?? 0) : 0
   };
 }
