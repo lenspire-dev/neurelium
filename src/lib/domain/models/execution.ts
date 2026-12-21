@@ -9,6 +9,7 @@ export interface ActivityLog extends WorkspaceScoped {
   readonly entryId: WeeklyPoolEntryId | null;
   readonly completedDate: IsoDate;
   readonly note: string | null;
+  readonly durationMinutes?: number | null;
   /** Names captured so history survives edits and deletion. */
   readonly taskName: string | null;
   readonly topicName: string | null;

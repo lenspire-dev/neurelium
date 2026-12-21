@@ -819,6 +819,115 @@ describe('execution use cases', () => {
       })
     ).rejects.toThrow('inside the planned week');
   });
+
+  test('stores valid durationMinutes and defaults omitted duration to null', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Focus', 4);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+
+    const completed = await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: today,
+      entryId: entry.id,
+      durationMinutes: 45,
+    });
+    expect(completed.durationMinutes).toBe(45);
+
+    const repeated = await repeatTaskCompletion(harness, {
+      workspaceId,
+      entryId: entry.id,
+      durationMinutes: 25,
+    });
+    expect(repeated.durationMinutes).toBe(25);
+
+    const repeatedDefault = await repeatTaskCompletion(harness, {
+      workspaceId,
+      entryId: entry.id,
+    });
+    expect(repeatedDefault.durationMinutes).toBeNull();
+
+    const repeatedNull = await repeatTaskCompletion(harness, {
+      workspaceId,
+      entryId: entry.id,
+      durationMinutes: null,
+    });
+    expect(repeatedNull.durationMinutes).toBeNull();
+  });
+
+  test('forwards durationMinutes through setWeeklyEntryStatus', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'StatusFocus', 3);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+
+    const result = await setWeeklyEntryStatus(harness, {
+      workspaceId,
+      entryId: entry.id,
+      status: 'done',
+      completedDate: today,
+      durationMinutes: 30,
+    });
+    expect(result.log?.durationMinutes).toBe(30);
+  });
+
+  test('rejects invalid durationMinutes values across completion entry points', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'BadDuration', 2);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+
+    for (const invalid of [0, -5, 1441, 12.5, Number.NaN]) {
+      await expect(
+        completeTask(harness, {
+          workspaceId,
+          taskId: task.id,
+          weekStart,
+          completedDate: today,
+          entryId: entry.id,
+          durationMinutes: invalid,
+        })
+      ).rejects.toThrow('between 1 and 1440');
+
+      await expect(
+        setWeeklyEntryStatus(harness, {
+          workspaceId,
+          entryId: entry.id,
+          status: 'done',
+          completedDate: today,
+          durationMinutes: invalid,
+        })
+      ).rejects.toThrow('between 1 and 1440');
+    }
+
+    await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: today,
+      entryId: entry.id,
+      durationMinutes: 1,
+    });
+
+    await expect(
+      repeatTaskCompletion(harness, {
+        workspaceId,
+        entryId: entry.id,
+        durationMinutes: 1441,
+      })
+    ).rejects.toThrow('between 1 and 1440');
+  });
 });
 
 describe('task status use cases', () => {

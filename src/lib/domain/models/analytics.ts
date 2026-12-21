@@ -1,6 +1,6 @@
-import type { IsoDate, Timestamps, WorkspaceScoped } from './common';
+import type { IsoDate, IsoDateTime, Timestamps, WorkspaceScoped } from './common';
 import type { Category, Task, Topic } from './hierarchy';
-import type { CategoryId, MilestoneId, TaskId, TopicId } from './identifiers';
+import type { CategoryId, MilestoneId, TaskId, TopicId, WorkspaceId } from './identifiers';
 
 export type MilestoneScope =
   | { readonly kind: 'category'; readonly categoryId: CategoryId }
@@ -67,4 +67,20 @@ export interface RecommendationReason {
 export interface RecommendationResult {
   readonly primary: StudyRecommendation | null;
   readonly alternatives: readonly StudyRecommendation[];
+}
+
+export interface LearnerWorkspaceSummary {
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceName: string;
+  readonly learnerNames: readonly string[];
+  readonly progressPercent: number;
+  readonly targetPercent: number;
+  readonly paceStatus: 'on-track' | 'behind' | null;
+  readonly gapPercent: number;
+  readonly lastActivityAt: IsoDateTime | null;
+  readonly recentNotes: readonly {
+    readonly taskName: string;
+    readonly note: string;
+    readonly completedDate: IsoDate;
+  }[];
 }

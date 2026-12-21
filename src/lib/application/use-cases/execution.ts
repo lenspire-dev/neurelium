@@ -1,3 +1,4 @@
+import { MAX_DURATION_MINUTES } from '../../domain/algorithms/focus-timer';
 import {
   endOfWeek,
   isWithinDateRange,
@@ -42,6 +43,7 @@ export interface CompleteTaskInput {
   readonly weekStart: WeekStart;
   readonly completedDate: IsoDate;
   readonly note?: string;
+  readonly durationMinutes?: number | null;
   readonly entryId?: WeeklyPoolEntryId;
 }
 
@@ -85,6 +87,7 @@ export async function completeTask(
     entryId: entry.id,
     completedDate,
     note: input.note,
+    durationMinutes: input.durationMinutes,
   });
 
   try {
@@ -130,6 +133,16 @@ function normalizeAndValidateNote(value: string | undefined): string | null {
   return note;
 }
 
+function normalizeAndValidateDurationMinutes(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_DURATION_MINUTES) {
+    throw new ValidationError(
+      `Duration must be a whole number between 1 and ${MAX_DURATION_MINUTES} minutes.`
+    );
+  }
+  return value;
+}
+
 async function saveCompletionLog(
   deps: ExecutionDependencies,
   input: {
@@ -138,6 +151,7 @@ async function saveCompletionLog(
     readonly entryId: WeeklyPoolEntryId;
     readonly completedDate: IsoDate;
     readonly note?: string | undefined;
+    readonly durationMinutes?: number | null | undefined;
   }
 ): Promise<ActivityLog> {
   const topic =
@@ -150,6 +164,7 @@ async function saveCompletionLog(
       : await deps.categories.findById(input.workspaceId, topic.categoryId);
 
   const note = normalizeAndValidateNote(input.note);
+  const durationMinutes = normalizeAndValidateDurationMinutes(input.durationMinutes);
 
   return deps.activityLogs.save({
     id: asActivityLogId(deps.ids.next()),
@@ -161,6 +176,7 @@ async function saveCompletionLog(
     topicName: topic?.name ?? null,
     categoryName: category?.name ?? null,
     note,
+    durationMinutes,
     createdAt: deps.clock.now().toISOString(),
   });
 }
@@ -170,6 +186,7 @@ export interface RepeatTaskCompletionInput {
   readonly entryId: WeeklyPoolEntryId;
   readonly completedDate?: IsoDate;
   readonly note?: string;
+  readonly durationMinutes?: number | null;
 }
 
 /** Logs another completion of the same weekly occurrence on the same day. */
@@ -200,6 +217,7 @@ export async function repeatTaskCompletion(
     entryId: entry.id,
     completedDate,
     note: input.note,
+    durationMinutes: input.durationMinutes,
   });
 }
 
@@ -259,6 +277,7 @@ export interface SetWeeklyEntryStatusInput {
   readonly entryId: WeeklyPoolEntryId;
   readonly status: TaskStatus;
   readonly completedDate?: IsoDate;
+  readonly durationMinutes?: number | null;
 }
 
 /** Changes one occurrence's status and syncs completion logs and task lifecycle status when needed. */
@@ -287,6 +306,7 @@ export async function setWeeklyEntryStatus(
       weekStart: entry.weekStart,
       completedDate,
       entryId: entry.id,
+      ...(input.durationMinutes !== undefined ? { durationMinutes: input.durationMinutes } : {}),
     });
     return {
       entry: { ...entry, status: 'done', completedDate },
