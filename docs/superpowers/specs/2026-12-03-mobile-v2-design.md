@@ -1,6 +1,6 @@
 # Neurelium v2: Plan / Görevler / Turtle / Dashboard
 
-Tarih: 2026-12-03 · Durum: onay bekliyor · Önceki: `2026-12-03-mobile-loop-design.md` (yayında)
+Tarih: 2026-12-03 · Son güncelleme: 2026-12-21 · Durum: Aşama A `mobile-loop` dalında yayına hazır (TR/EN i18n dahil); B, C, D planlandı · Önceki: `2026-12-03-mobile-loop-design.md` (yayında)
 
 ## Amaç
 
@@ -122,22 +122,28 @@ Alttan açılan panel:
 
 A → B → C → D. Her aşama kendi uygulama planı, testleri ve deploy'u ile ayrı yayınlanır. D'de VAPID anahtarlarının oluşturulması ve function değişkenleri Appwrite MCP ile yapılır.
 
+**Aşama A teslim durumu (`mobile-loop`):**
+- Plan (`/`), Görevler (`/tasks`), Turtle (`/turtle`), Dashboard (`/dashboard`), seri, hafta kapanışı, milestone uyarısı ve yönlendirmeler (`/week` → `/`, `/plan` → `/tasks`, `/hierarchy` → `/tasks?tab=hierarchy`, `/milestones` → `/tasks?tab=milestones`) uygulandı.
+- TR/EN i18n desteği eklendi; `learner` ve `admin` rol sınırları `import-tree` function ve takım bazlı satır izinleriyle sertleştirildi.
+- PWA (`manifest.webmanifest`, service worker), statik host güvenlik başlıkları (`static/_headers`, `static/_redirects`), Tauri CSP sertleştirmesi ve `v*` tag draft GitHub Release akışı (`desktop.yml`) hazırlandı.
+- Sunucu kurulumu: `bun run db:setup` + `appwrite push functions` + `APP_ALLOWED_ORIGINS` function değişkeni.
+
 ## Hedef dışı
 
 - Gerçek AI sohbet (Turtle'da "yakında").
 - Çevrimdışı tikleme.
 - Görevlerin günlere atanması, "yarına ertele", "günün yükü".
-- Native mobil uygulama.
+- Native mobil uygulama (masaüstü için Tauri 2 kullanılır).
 
-## Kararlar (Claude'un, Emir onaylamalı)
+## Kararlar
 
 - Seri, birikimli hedef kuralına göre sayılır. Boş havuzlu haftalar atlanır.
 - "Bu hafta" havuz yönetimi Görevler sekmesine taşınır, Plan sadece günlük kullanım içindir.
-- Hafta kapanışında "Bırak" tercihi cihazda saklanır (sunucuda değil).
+- Hafta kapanışında "Bırak" tercihi cihazda (`localStorage`, `userId:workspaceId` kapsamlı) saklanır (sunucuda değil).
 - Zamanlayıcıda kaydedilen süre, planlanan sürenin en fazla 60 dk fazlası olabilir (unutulan sayaçlar için).
 - Öğrenci takibinde workspace = öğrenci kabul edilir.
-- Bildirim metinleri Türkçe. Uygulama arayüzü şimdilik İngilizce kalıyor (bkz. açık soru).
+- Uygulama arayüzü TR/EN i18n olarak uygulanmıştır; tarayıcı dili Türkçe ise varsayılan `tr`, aksi halde `en` açılır ve kullanıcı tercihleri `localStorage`'da saklanır.
 
-## Açık soru
+## Çözülen açık soru
 
-Arayüz dili: uygulama şu an İngilizce. Bildirimler Türkçe olacağına göre arayüz de Türkçe olsun mu? Kardeşin için Türkçe daha uygun olabilir.
+- **Arayüz dili:** TR/EN çift dil desteği (`src/lib/i18n/{tr,en}.ts`) Aşama A kapsamında tamamlandı.

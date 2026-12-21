@@ -5,6 +5,10 @@ on:
     branches: ['**']
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -16,16 +20,16 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          bun-version: "1.4.5"
 
       - run: bun install --frozen-lockfile
 
-      - run: bun test
-
       - run: bun run check
 
+      - run: bun test
+
       - run: bun run build
+        env:
+          PUBLIC_APPWRITE_ENDPOINT: https://fra.cloud.appwrite.io/v1
+          PUBLIC_APPWRITE_PROJECT_ID: ci-test-project
+          PUBLIC_APPWRITE_DATABASE_ID: neurelium
