@@ -46,6 +46,31 @@ describe('weekDayResults', () => {
       weekDayResults({ weekStart: week, today: '2026-11-29', dailyTargetPercent: 15, entries: [] })
     ).toHaveLength(0);
   });
+
+  test('uses exact ratio rather than rounded percentage for target comparison', () => {
+    const days = weekDayResults({
+      weekStart: week,
+      today: '2026-11-30',
+      dailyTargetPercent: 15,
+      entries: [
+        { weight: 4, firstDoneDate: '2026-11-30' },
+        { weight: 23, firstDoneDate: null }
+      ]
+    });
+    // 4 / 27 = 14.81% rounds to 15, but is strictly below the 15% target.
+    expect(days[0]?.progressPercent).toBe(15);
+    expect(days[0]?.outcome).toBe('pending');
+  });
+
+  test('clamps progressPercent when done weight exceeds planned weight', () => {
+    const days = weekDayResults({
+      weekStart: week,
+      today: '2026-11-30',
+      dailyTargetPercent: 15,
+      entries: [{ weight: 10, firstDoneDate: '2026-11-30' }]
+    });
+    expect(days[0]?.progressPercent).toBe(100);
+  });
 });
 
 function days(...outcomes: DayResult['outcome'][]): DayResult[] {

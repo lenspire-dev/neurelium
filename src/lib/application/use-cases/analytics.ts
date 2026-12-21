@@ -1,6 +1,6 @@
 import { calculateMilestoneProgress } from '../../domain/algorithms/milestone-progress';
 import { recommendStudyTasks } from '../../domain/algorithms/recommendation';
-import { endOfWeek } from '../../domain/algorithms/week';
+import { addDays, endOfWeek } from '../../domain/algorithms/week';
 import type {
   MilestoneProgress,
   RecommendationResult,
@@ -38,6 +38,9 @@ export async function getStudyRecommendation(
   const weekStart = requireWeekStart(input.weekStart, 'Week start');
   const today = requireIsoDate(input.today, 'Today');
 
+  const recencyStart = addDays(today, -6);
+  const logFrom = recencyStart < weekStart ? recencyStart : weekStart;
+
   const [poolEntries, tasks, topics, categories, activityLogs] = await Promise.all([
     deps.weeklyPool.listByWeek(input.workspaceId, weekStart),
     deps.tasks.listByWorkspace(input.workspaceId),
@@ -45,7 +48,7 @@ export async function getStudyRecommendation(
     deps.categories.listByWorkspace(input.workspaceId),
     deps.activityLogs.listByDateRange(
       input.workspaceId,
-      weekStart,
+      logFrom,
       endOfWeek(weekStart)
     ),
   ]);

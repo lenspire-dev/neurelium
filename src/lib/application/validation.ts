@@ -7,6 +7,7 @@ import { isCategoryColor, type CategoryColor } from '../domain/models/category-c
 import type { IsoDate, WeekStart } from '../domain/models/common';
 import { isTaskStatus, type TaskStatus } from '../domain/models/task-status';
 import type { WeightGrade } from '../domain/models/weight';
+import type { WorkspaceWeekStart } from '../domain/models/workspace';
 import { ValidationError } from './errors';
 
 export function requireNonEmpty(value: string, field: string): string {
@@ -76,14 +77,19 @@ export function optionalIsoDate(
 
 export function requireTaskStatus(value: string, field: string): TaskStatus {
   if (!isTaskStatus(value)) {
-    throw new ValidationError(`${field} must be todo, in_progress, or done.`);
+    throw new ValidationError(`${field} must be todo, in_progress, done, or skipped.`);
   }
   return value;
 }
 
-export function requireWeekStart(value: string, field: string): WeekStart {
-  if (!isIsoDate(value) || !isWeekStart(value)) {
-    throw new ValidationError(`${field} must be a Monday in YYYY-MM-DD format.`);
+export function requireWeekStart(
+  value: string,
+  field: string,
+  weekStartsOn: WorkspaceWeekStart = 'monday'
+): WeekStart {
+  if (!isIsoDate(value) || !isWeekStart(value, weekStartsOn)) {
+    const label = weekStartsOn === 'sunday' ? 'Sunday' : 'Monday';
+    throw new ValidationError(`${field} must be a ${label} in YYYY-MM-DD format.`);
   }
   return value;
 }

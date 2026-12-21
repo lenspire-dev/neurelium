@@ -5,6 +5,7 @@ import type {
 } from '../models/category-status';
 import type { CategoryId } from '../models/identifiers';
 import { collectCategorySubtreeIds } from './hierarchy';
+import { clampPercentage } from './week';
 
 export interface CategoryStatusContext {
   readonly categoryId: CategoryId;
@@ -41,8 +42,11 @@ export function calculateCategoryStatus(
   const totalWeight = tasks.reduce((sum, task) => sum + task.taskWeight, 0);
   const completed = tasks.filter((task) => task.status === 'done');
   const completedWeight = completed.reduce((sum, task) => sum + task.taskWeight, 0);
-  const completionPercentage =
+  const roundedCompletion =
     totalWeight > 0 ? Math.round((completedWeight / totalWeight) * 100) : 0;
+  const completionPercentage = clampPercentage(
+    completedWeight < totalWeight && roundedCompletion === 100 ? 99 : roundedCompletion
+  );
 
   const override =
     context.overrideMode === 'done_only'
@@ -62,11 +66,12 @@ export function calculateCategoryStatus(
     };
   }
 
+  const hasInProgress = tasks.some((task) => task.status === 'in_progress');
   return {
     status:
       tasks.length > 0 && completed.length === tasks.length
         ? 'done'
-        : completed.length > 0
+        : completed.length > 0 || hasInProgress
           ? 'in_progress'
           : 'todo',
     completedWeight,

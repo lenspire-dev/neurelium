@@ -21,7 +21,8 @@ export function isWorkspaceRole(value: unknown): value is WorkspaceRole {
 export function workspaceRoleFromRoles(roles: readonly string[]): WorkspaceRole {
   if (roles.includes('owner')) return 'owner';
   if (roles.includes('admin')) return 'admin';
+  if (roles.includes('member')) return 'member';
   if (roles.includes('learner')) return 'learner';
   if (roles.includes('viewer')) return 'viewer';
-  return 'member';
+  return 'viewer';
 }

@@ -62,6 +62,28 @@ describe('calculateCategoryStatus', () => {
     expect(result.completionPercentage).toBe(100);
   });
 
+  test('is in progress when tasks are in_progress without any done task', () => {
+    const result = calculateCategoryStatus({
+      categoryId: category.id,
+      categories: [category],
+      topics: [topic],
+      tasks: [task('a', 'in_progress'), task('b', 'todo')]
+    });
+    expect(result.status).toBe('in_progress');
+    expect(result.completionPercentage).toBe(0);
+  });
+
+  test('never rounds incomplete progress up to 100 percent', () => {
+    const result = calculateCategoryStatus({
+      categoryId: category.id,
+      categories: [category],
+      topics: [topic],
+      tasks: [task('a', 'done', 199), task('b', 'todo', 1)]
+    });
+    expect(result.status).toBe('in_progress');
+    expect(result.completionPercentage).toBe(99);
+  });
+
   test('honours overrides in any mode and only done in done_only mode', () => {
     const overridden = { ...category, statusOverride: 'todo' as const };
     expect(

@@ -1,5 +1,5 @@
 import type { IsoDate, WeekStart } from '../models/common';
-import { addDays, daysBetween } from './week';
+import { addDays, clampPercentage, daysBetween } from './week';
 import { normalizeDailyTargetPercent } from './weekly-pace';
 
 export type DayOutcome = 'met' | 'missed' | 'pending' | 'skip';
@@ -51,8 +51,8 @@ export function weekDayResults(input: WeekDayInput): DayResult[] {
           : sum,
       0
     );
-    const progressPercent = Math.round((done / planned) * 100);
-    const met = progressPercent >= targetPercent;
+    const progressPercent = clampPercentage(Math.round((done / planned) * 100));
+    const met = done * 100 >= targetPercent * planned;
     const outcome: DayOutcome = met ? 'met' : date === input.today ? 'pending' : 'missed';
     results.push({ date, outcome, progressPercent, targetPercent });
   }

@@ -1,4 +1,5 @@
 import { wouldCreateCategoryCycle } from '../../domain/algorithms/hierarchy';
+import { toLocalIsoDate } from '../../domain/algorithms/week';
 import type {
   CategoryId,
   TaskId,
@@ -271,7 +272,7 @@ export async function setTaskStatus(
   const nowIso = now.toISOString();
   const doneDate =
     status === 'done'
-      ? requestedDoneDate ?? existing.doneDate ?? nowIso.slice(0, 10)
+      ? requestedDoneDate ?? existing.doneDate ?? toLocalIsoDate(now)
       : null;
 
   return deps.tasks.save({

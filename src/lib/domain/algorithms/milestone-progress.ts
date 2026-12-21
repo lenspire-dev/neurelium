@@ -3,7 +3,7 @@ import type { IsoDate, IsoDateTime } from '../models/common';
 import type { Category, Task, Topic } from '../models/hierarchy';
 import type { TaskId } from '../models/identifiers';
 import { collectCategorySubtreeIds } from './hierarchy';
-import { clampPercentage, daysBetween } from './week';
+import { clampPercentage, daysBetween, toLocalIsoDate } from './week';
 
 export const PACE_TOLERANCE_PERCENTAGE = 5;
 
@@ -34,7 +34,9 @@ export function calculateMilestoneProgress(
       .map((topic) => topic.id)
   );
 
-  const scopeTasks = context.tasks.filter((task) => scopeTopicIds.has(task.topicId));
+  const scopeTasks = context.tasks.filter(
+    (task) => scopeTopicIds.has(task.topicId) && task.status !== 'skipped'
+  );
   const completedTaskIds = new Set<TaskId>(
     scopeTasks
       .filter(
@@ -82,7 +84,10 @@ function calculateElapsedPercentage(
   dueDate: IsoDate,
   today: IsoDate
 ): number {
-  const startDate = createdAt.slice(0, 10);
+  const parsed = new Date(createdAt);
+  const startDate = Number.isNaN(parsed.getTime())
+    ? createdAt.slice(0, 10)
+    : toLocalIsoDate(parsed);
   const totalDays = daysBetween(startDate, dueDate);
   if (totalDays <= 0) return today >= dueDate ? 100 : 0;
   return clampPercentage((daysBetween(startDate, today) / totalDays) * 100);

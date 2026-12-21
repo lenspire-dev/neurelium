@@ -1,6 +1,6 @@
 import type { WeeklyPace } from '../models/analytics';
 import type { IsoDate, WeekStart } from '../models/common';
-import { daysBetween } from './week';
+import { clampPercentage, daysBetween } from './week';
 
 export const DEFAULT_DAILY_TARGET_PERCENT = 15;
 
@@ -31,13 +31,15 @@ export function evaluateWeeklyPace(input: WeeklyPaceInput): WeeklyPace | null {
   const dayIndex = offset + 1;
   const daily = normalizeDailyTargetPercent(input.dailyTargetPercent);
   const targetPercent = Math.min(100, dayIndex * daily);
-  const progressPercent = Math.round((input.doneWeight / input.plannedWeight) * 100);
-  const onTrack = progressPercent >= targetPercent;
+  const progressPercent = clampPercentage(
+    Math.round((input.doneWeight / input.plannedWeight) * 100)
+  );
+  const onTrack = input.doneWeight * 100 >= targetPercent * input.plannedWeight;
 
   return {
     status: onTrack ? 'on-track' : 'behind',
     progressPercent,
     targetPercent,
-    gapPercent: onTrack ? 0 : targetPercent - progressPercent
+    gapPercent: onTrack ? 0 : Math.max(0, targetPercent - progressPercent)
   };
 }

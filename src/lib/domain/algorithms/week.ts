@@ -1,4 +1,5 @@
 import type { IsoDate, WeekStart } from '../models/common';
+import type { WorkspaceWeekStart } from '../models/workspace';
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -19,25 +20,44 @@ export function toIsoDate(date: Date): IsoDate {
   return date.toISOString().slice(0, 10);
 }
 
+export function toLocalIsoDate(date: Date = new Date()): IsoDate {
+  if (Number.isNaN(date.getTime())) throw new RangeError('Invalid date');
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function addDays(value: IsoDate, days: number): IsoDate {
   const date = parseIsoDate(value);
   date.setUTCDate(date.getUTCDate() + days);
   return toIsoDate(date);
 }
 
-/** Monday-based week start. */
-export function startOfWeek(value: IsoDate): WeekStart {
+/** Week start for the workspace's configured first day of the week (defaults to Monday). */
+export function startOfWeek(
+  value: IsoDate,
+  weekStartsOn: WorkspaceWeekStart = 'monday'
+): WeekStart {
   const date = parseIsoDate(value);
-  const mondayOffset = (date.getUTCDay() + 6) % 7;
-  date.setUTCDate(date.getUTCDate() - mondayOffset);
+  const day = date.getUTCDay();
+  const offset = weekStartsOn === 'sunday' ? day : (day + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - offset);
   return toIsoDate(date);
 }
 
-export function isWeekStart(value: IsoDate): boolean {
-  return isIsoDate(value) && startOfWeek(value) === value;
+export function isWeekStart(
+  value: IsoDate,
+  weekStartsOn: WorkspaceWeekStart = 'monday'
+): boolean {
+  return isIsoDate(value) && startOfWeek(value, weekStartsOn) === value;
 }
 
-export function endOfWeek(weekStart: WeekStart): IsoDate {
+export function endOfWeek(
+  weekStart: WeekStart,
+  weekStartsOn: WorkspaceWeekStart = 'monday'
+): IsoDate {
+  void weekStartsOn;
   return addDays(weekStart, 6);
 }
 

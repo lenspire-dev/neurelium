@@ -10,6 +10,7 @@ import {
   nextWeekStart,
   previousWeekStart,
   startOfWeek,
+  toLocalIsoDate,
 } from './week';
 
 describe('week utilities', () => {
@@ -60,5 +61,20 @@ describe('week utilities', () => {
     expect(clampPercentage(-10)).toBe(0);
     expect(clampPercentage(42)).toBe(42);
     expect(clampPercentage(140)).toBe(100);
+  });
+
+  test('supports Sunday-based weeks', () => {
+    expect(startOfWeek('2026-10-25', 'sunday')).toBe('2026-10-25');
+    expect(startOfWeek('2026-10-31', 'sunday')).toBe('2026-10-25');
+    expect(startOfWeek('2026-11-01', 'sunday')).toBe('2026-11-01');
+    expect(isWeekStart('2026-10-25', 'sunday')).toBe(true);
+    expect(isWeekStart('2026-10-26', 'sunday')).toBe(false);
+    expect(endOfWeek('2026-10-25', 'sunday')).toBe('2026-10-31');
+  });
+
+  test('formats dates using local calendar fields', () => {
+    const localDate = new Date(2026, 9, 26, 0, 30, 0);
+    expect(toLocalIsoDate(localDate)).toBe('2026-10-26');
+    expect(() => toLocalIsoDate(new Date('invalid'))).toThrow(RangeError);
   });
 });

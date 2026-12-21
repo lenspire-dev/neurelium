@@ -39,10 +39,12 @@ import {
 import { createMilestone } from './milestones';
 import {
   addTaskToWeek,
+  moveWeeklyPoolEntry,
   previewWeekRollover,
   removeWeeklyPoolEntry,
   rolloverWeek,
 } from './planning';
+import { requireTaskStatus, requireWeekStart } from '../validation';
 
 const workspaceId = asWorkspaceId('workspace');
 const weekStart = '2026-10-26';
@@ -392,16 +394,87 @@ describe('planning use cases', () => {
     expect(preview.completed).toHaveLength(1);
     expect(preview.incomplete).toHaveLength(1);
 
-    const moved = await rolloverWeek(harness, {
+    const copied = await rolloverWeek(harness, {
       workspaceId,
       fromWeekStart: weekStart,
       toWeekStart: nextWeek,
     });
 
-    expect(moved).toHaveLength(1);
-    expect(moved[0]?.taskId).toBe(pending.task.id);
+    expect(copied).toHaveLength(1);
+    expect(copied[0]?.taskId).toBe(pending.task.id);
+    expect(copied[0]?.status).toBe('todo');
+    expect(copied[0]?.completedDate).toBeNull();
+    // Target week gets a new copy, source week keeps both entries so past streaks stay intact.
     expect(await harness.weeklyPool.listByWeek(workspaceId, nextWeek)).toHaveLength(1);
-    expect(await harness.weeklyPool.listByWeek(workspaceId, weekStart)).toHaveLength(1);
+    const sourceEntries = await harness.weeklyPool.listByWeek(workspaceId, weekStart);
+    expect(sourceEntries).toHaveLength(2);
+    expect(sourceEntries.some((entry) => entry.id === copied[0]?.id)).toBe(false);
+
+    // Repeating rollover does not duplicate tasks already present in the target week.
+    const secondRollover = await rolloverWeek(harness, {
+      workspaceId,
+      fromWeekStart: weekStart,
+      toWeekStart: nextWeek,
+    });
+    expect(secondRollover).toHaveLength(0);
+    expect(await harness.weeklyPool.listByWeek(workspaceId, nextWeek)).toHaveLength(1);
+  });
+
+  test('blocks moving completed pool entries to another week', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+    await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: today,
+      entryId: entry.id,
+    });
+
+    await expect(
+      moveWeeklyPoolEntry(harness, {
+        workspaceId,
+        entryId: entry.id,
+        weekStart: nextWeek,
+      })
+    ).rejects.toThrow('Completed entries cannot be moved');
+  });
+
+  test('keeps a second todo entry incomplete in rollover preview when only another entry is logged', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const doneEntry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+    const openEntry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+    await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: today,
+      entryId: doneEntry.id,
+    });
+
+    const preview = await previewWeekRollover(harness, { workspaceId, weekStart });
+    expect(preview.completed.map((entry) => entry.id)).toEqual([doneEntry.id]);
+    expect(preview.incomplete.map((entry) => entry.id)).toEqual([openEntry.id]);
+  });
+
+  test('validates Sunday week starts and skipped status messages', () => {
+    expect(requireWeekStart('2026-10-25', 'Week start', 'sunday')).toBe('2026-10-25');
+    expect(() => requireWeekStart('2026-10-26', 'Week start', 'sunday')).toThrow('Sunday');
+    expect(() => requireTaskStatus('invalid', 'Status')).toThrow('skipped');
   });
 });
 
@@ -482,6 +555,144 @@ describe('execution use cases', () => {
       workspaceId,
       taskId: task.id,
       weekStart,
+    });
+
+    expect(await harness.activityLogs.listByTask(workspaceId, task.id)).toHaveLength(0);
+    expect((await harness.tasks.findById(workspaceId, task.id))?.status).toBe('todo');
+    const weekEntries = await harness.weeklyPool.listByTask(workspaceId, task.id);
+    expect(weekEntries[0]?.status).toBe('todo');
+    expect(weekEntries[0]?.completedDate).toBeNull();
+  });
+
+  test('rolls back the created log if saving the pool entry fails in completeTask', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+
+    const failingPool: WeeklyPoolRepository = {
+      ...harness.weeklyPool,
+      async save() {
+        throw new Error('save failed');
+      },
+    };
+
+    await expect(
+      completeTask(
+        { ...harness, weeklyPool: failingPool },
+        { workspaceId, taskId: task.id, weekStart, completedDate: today, entryId: entry.id }
+      )
+    ).rejects.toThrow('save failed');
+
+    expect(await harness.activityLogs.listByTask(workspaceId, task.id)).toHaveLength(0);
+  });
+
+  test('rejects invalid weekly entry statuses and oversized completion notes', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+
+    await expect(
+      setWeeklyEntryStatus(harness, {
+        workspaceId,
+        entryId: entry.id,
+        status: 'invalid' as never,
+      })
+    ).rejects.toThrow('Weekly entry status');
+
+    await expect(
+      completeTask(harness, {
+        workspaceId,
+        taskId: task.id,
+        weekStart,
+        completedDate: today,
+        note: 'x'.repeat(501),
+      })
+    ).rejects.toThrow('at most 500');
+  });
+
+  test('preserves the latest completedDate across multiple logs when completing or reopening', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const week1Entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+    const week2Entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart: nextWeek,
+    });
+
+    await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart: nextWeek,
+      completedDate: '2026-11-04',
+      entryId: week2Entry.id,
+    });
+    await completeTask(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+      completedDate: '2026-10-28',
+      entryId: week1Entry.id,
+    });
+    expect((await harness.tasks.findById(workspaceId, task.id))?.doneDate).toBe('2026-11-04');
+
+    const reopened = await setWeeklyEntryStatus(harness, {
+      workspaceId,
+      entryId: week2Entry.id,
+      status: 'todo',
+    });
+    expect(reopened.task?.status).toBe('done');
+    expect(reopened.task?.doneDate).toBe('2026-10-28');
+  });
+
+  test('clears legacy logs in the same week when reopening a weekly entry', async () => {
+    const harness = createHarness();
+    const { task } = await seedTask(harness, 'Math', 5);
+    const entry = await addTaskToWeek(harness, {
+      workspaceId,
+      taskId: task.id,
+      weekStart,
+    });
+    const savedEntry = await harness.weeklyPool.save({
+      ...entry,
+      status: 'done',
+      completedDate: today,
+    });
+    await harness.activityLogs.save({
+      id: 'legacy-log' as ActivityLog['id'],
+      workspaceId,
+      taskId: task.id,
+      entryId: null,
+      completedDate: today,
+      taskName: task.title,
+      topicName: null,
+      categoryName: null,
+      note: null,
+      createdAt: '2026-10-28T12:00:00.000Z',
+    });
+    await setTaskStatus(harness, {
+      workspaceId,
+      taskId: task.id,
+      status: 'done',
+      doneDate: today,
+    });
+
+    await setWeeklyEntryStatus(harness, {
+      workspaceId,
+      entryId: savedEntry.id,
+      status: 'todo',
     });
 
     expect(await harness.activityLogs.listByTask(workspaceId, task.id)).toHaveLength(0);
@@ -675,7 +886,7 @@ describe('task status use cases', () => {
 });
 
 describe('deletion use cases', () => {
-  test('deletes a task with its week entries and completion logs', async () => {
+  test('deletes a task using listByTask rather than scanning the workspace', async () => {
     const harness = createHarness();
     const { task } = await seedTask(harness, 'Math', 5);
     const entry = await addTaskToWeek(harness, {
@@ -691,8 +902,25 @@ describe('deletion use cases', () => {
       entryId: entry.id,
     });
 
-    await deleteTask(harness, { workspaceId, taskId: task.id });
+    let scannedWorkspace = false;
+    const weeklyPool: WeeklyPoolRepository = {
+      ...harness.weeklyPool,
+      async listByWorkspace() {
+        scannedWorkspace = true;
+        throw new Error('Should not scan workspace');
+      },
+    };
+    const activityLogs: ActivityLogRepository = {
+      ...harness.activityLogs,
+      async listByWorkspace() {
+        scannedWorkspace = true;
+        throw new Error('Should not scan workspace');
+      },
+    };
 
+    await deleteTask({ ...harness, weeklyPool, activityLogs }, { workspaceId, taskId: task.id });
+
+    expect(scannedWorkspace).toBe(false);
     expect(await harness.tasks.findById(workspaceId, task.id)).toBeNull();
     expect(await harness.weeklyPool.findById(workspaceId, entry.id)).toBeNull();
     expect(await harness.activityLogs.listByTask(workspaceId, task.id)).toHaveLength(0);
@@ -731,11 +959,40 @@ describe('deletion use cases', () => {
       entryId: entry.id,
     });
 
-    await deleteCategorySubtree(harness, {
+    const categoryMilestone = await createMilestone(harness, {
       workspaceId,
-      categoryId: root.category.id,
+      title: 'Root milestone',
+      scope: { kind: 'category', categoryId: root.category.id },
+      targetPercentage: 100,
+      dueDate: '2026-11-30',
     });
+    const topicMilestone = await createMilestone(harness, {
+      workspaceId,
+      title: 'Child topic milestone',
+      scope: { kind: 'topic', topicId: childTopic.id },
+      targetPercentage: 100,
+      dueDate: '2026-11-30',
+    });
+    const deletedOrder: string[] = [];
+    const categoriesWithSpy: CategoryRepository = {
+      ...harness.categories,
+      async delete(workspace, categoryId) {
+        deletedOrder.push(categoryId);
+        await harness.categories.delete(workspace, categoryId);
+      },
+    };
 
+    await deleteCategorySubtree(
+      { ...harness, categories: categoriesWithSpy },
+      {
+        workspaceId,
+        categoryId: root.category.id,
+      }
+    );
+
+    expect(deletedOrder).toEqual([childCategory.id, root.category.id]);
+    expect(await harness.milestones.findById(workspaceId, categoryMilestone.id)).toBeNull();
+    expect(await harness.milestones.findById(workspaceId, topicMilestone.id)).toBeNull();
     expect(await harness.categories.findById(workspaceId, root.category.id)).toBeNull();
     expect(await harness.categories.findById(workspaceId, childCategory.id)).toBeNull();
     expect(await harness.topics.findById(workspaceId, root.topic.id)).toBeNull();
@@ -808,6 +1065,44 @@ describe('analytics use cases', () => {
 
     expect(result.primary?.task.id).toBe(physics.task.id);
     expect(result.primary?.explanation).toContain('focused heavily on');
+  });
+
+  test('queries the full seven-day recency window on Monday', async () => {
+    const harness = createHarness();
+    const math = await seedTask(harness, 'Math', 5);
+    const physics = await seedTask(harness, 'Physics', 5);
+    await addTaskToWeek(harness, { workspaceId, taskId: math.task.id, weekStart });
+    await addTaskToWeek(harness, { workspaceId, taskId: physics.task.id, weekStart });
+    await harness.activityLogs.save({
+      id: 'sunday-log' as ActivityLog['id'],
+      workspaceId,
+      taskId: math.task.id,
+      entryId: null,
+      completedDate: '2026-10-25',
+      taskName: math.task.title,
+      topicName: math.topic.name,
+      categoryName: math.category.name,
+      note: null,
+      createdAt: '2026-10-25T18:00:00.000Z',
+    });
+
+    const queriedRanges: Array<[string, string]> = [];
+    const spyingLogs: ActivityLogRepository = {
+      ...harness.activityLogs,
+      async listByDateRange(workspace, from, to) {
+        queriedRanges.push([from, to]);
+        return harness.activityLogs.listByDateRange(workspace, from, to);
+      },
+    };
+
+    const result = await getStudyRecommendation(
+      { ...harness, activityLogs: spyingLogs },
+      { workspaceId, weekStart: '2026-10-26', today: '2026-10-26' }
+    );
+
+    expect(queriedRanges).toEqual([['2026-10-20', '2026-11-01']]);
+    expect(result.primary?.task.id).toBe(physics.task.id);
+    expect(result.primary?.reason.kind).toBe('rebalance');
   });
 
   test('returns weighted milestone progress and rejects missing milestones', async () => {

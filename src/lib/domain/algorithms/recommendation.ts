@@ -61,7 +61,9 @@ export function recommendStudyTasks(
     isWithinDateRange(log.completedDate, context.weekStart, context.today)
   );
 
-  const completedTaskIds = new Set<TaskId>(weekLogs.map((log) => log.taskId));
+  const completedTaskIds = new Set<TaskId>(
+    weekLogs.filter((log) => log.entryId === null).map((log) => log.taskId)
+  );
   const activityByCategory = new Map<CategoryId, number>();
   const latestDaysAgo = new Map<CategoryId, number>();
   let totalCompletedWeight = 0;
@@ -200,6 +202,7 @@ function sameBranch(
   b: Category,
   categoryById: ReadonlyMap<CategoryId, Category>
 ): boolean {
+  if (a.id === b.id) return true;
   const contains = (ancestor: Category, category: Category): boolean => {
     const seen = new Set<CategoryId>();
     let parentId = category.parentId;

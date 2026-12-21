@@ -489,4 +489,29 @@ describe('recommendStudyTasks', () => {
     expect(result.primary?.explanation).toContain('5 weight remaining this week');
     expect(result.primary?.explanation).toContain('(5 completed)');
   });
+
+  test('keeps a second todo entry of the same task when the first entry has a scoped log', () => {
+    const doneEntry: WeeklyPoolEntry = {
+      ...entry('entry-done', 'math-task'),
+      status: 'done',
+      completedDate: '2026-10-27',
+    };
+    const openEntry = entry('entry-open', 'math-task');
+    const scopedLog: ActivityLog = {
+      ...log('log-scoped', 'math-task', '2026-10-27'),
+      entryId: doneEntry.id,
+    };
+
+    const result = recommendStudyTasks(
+      context({
+        categories: [category('Math', 5)],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [task('math-task', 'math-topic', 5)],
+        poolEntries: [doneEntry, openEntry],
+        activityLogs: [scopedLog],
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('math-task'));
+  });
 });

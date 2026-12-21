@@ -323,6 +323,25 @@ describe('calculateMilestoneProgress', () => {
     expect(progress.pace).toBe('behind');
   });
 
+  test('excludes skipped tasks from the milestone scope', () => {
+    const progress = calculateMilestoneProgress(
+      context({
+        categories: [category('Math')],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [
+          doneTask('a', 'math-topic', 5, '2026-10-20'),
+          { ...task('skipped', 'math-topic', 5), status: 'skipped' },
+        ],
+      })
+    );
+
+    expect(progress.totalWeight).toBe(5);
+    expect(progress.completedWeight).toBe(5);
+    expect(progress.totalTaskCount).toBe(1);
+    expect(progress.completedTaskCount).toBe(1);
+    expect(progress.completionPercentage).toBe(100);
+  });
+
   test('never reports more than one hundred percent completion', () => {
     const progress = calculateMilestoneProgress(
       context({

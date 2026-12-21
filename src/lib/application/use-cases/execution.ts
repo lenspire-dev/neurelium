@@ -1,4 +1,8 @@
-import { endOfWeek, isWithinDateRange } from '../../domain/algorithms/week';
+import {
+  endOfWeek,
+  isWithinDateRange,
+  toLocalIsoDate,
+} from '../../domain/algorithms/week';
 import type { IsoDate, WeekStart } from '../../domain/models/common';
 import type { ActivityLog } from '../../domain/models/execution';
 import type { Task } from '../../domain/models/hierarchy';
@@ -14,7 +18,12 @@ import type { TaskRepository } from '../../domain/ports/task-repository';
 import type { TopicRepository } from '../../domain/ports/topic-repository';
 import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-repository';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
-import { optionalNote, requireIsoDate, requireWeekStart } from '../validation';
+import {
+  optionalNote,
+  requireIsoDate,
+  requireTaskStatus,
+  requireWeekStart,
+} from '../validation';
 import { setTaskStatus } from './hierarchy';
 
 export interface ExecutionDependencies {
@@ -78,20 +87,47 @@ export async function completeTask(
     note: input.note,
   });
 
-  await deps.weeklyPool.save({
-    ...entry,
-    status: 'done',
-    completedDate,
-  });
+  try {
+    await deps.weeklyPool.save({
+      ...entry,
+      status: 'done',
+      completedDate,
+    });
+  } catch (error) {
+    await deps.activityLogs.delete(input.workspaceId, log.id).catch(() => undefined);
+    throw error;
+  }
 
+  const latestDoneDate = latestCompletedDate(existingLogs, completedDate);
   await setTaskStatus(deps, {
     workspaceId: input.workspaceId,
     taskId: input.taskId,
     status: 'done',
-    doneDate: completedDate,
+    doneDate: latestDoneDate,
   });
 
   return log;
+}
+
+function latestCompletedDate(
+  logs: readonly ActivityLog[],
+  fallback?: IsoDate
+): IsoDate | null {
+  let latest: IsoDate | null = fallback ?? null;
+  for (const log of logs) {
+    if (latest === null || log.completedDate > latest) {
+      latest = log.completedDate;
+    }
+  }
+  return latest;
+}
+
+function normalizeAndValidateNote(value: string | undefined): string | null {
+  const note = optionalNote(value);
+  if (note !== null && note.length > MAX_NOTE_LENGTH) {
+    throw new ValidationError(`Notes can be at most ${MAX_NOTE_LENGTH} characters.`);
+  }
+  return note;
 }
 
 async function saveCompletionLog(
@@ -113,6 +149,8 @@ async function saveCompletionLog(
       ? null
       : await deps.categories.findById(input.workspaceId, topic.categoryId);
 
+  const note = normalizeAndValidateNote(input.note);
+
   return deps.activityLogs.save({
     id: asActivityLogId(deps.ids.next()),
     workspaceId: input.workspaceId,
@@ -122,7 +160,7 @@ async function saveCompletionLog(
     taskName: input.task.title,
     topicName: topic?.name ?? null,
     categoryName: category?.name ?? null,
-    note: optionalNote(input.note),
+    note,
     createdAt: deps.clock.now().toISOString(),
   });
 }
@@ -223,15 +261,17 @@ export interface SetWeeklyEntryStatusInput {
   readonly completedDate?: IsoDate;
 }
 
-/** Changes one occurrence without touching the task's own lifecycle status. */
+/** Changes one occurrence's status and syncs completion logs and task lifecycle status when needed. */
 export async function setWeeklyEntryStatus(
   deps: ExecutionDependencies,
   input: SetWeeklyEntryStatusInput
 ): Promise<{ entry: WeeklyPoolEntry; log: ActivityLog | null; task: Task | null }> {
+  const status = requireTaskStatus(input.status, 'Weekly entry status');
+
   const entry = await deps.weeklyPool.findById(input.workspaceId, input.entryId);
   if (entry === null) throw new NotFoundError('Weekly pool entry not found.');
 
-  if (input.status === 'done') {
+  if (status === 'done') {
     if (entry.status === 'done') {
       return {
         entry,
@@ -240,7 +280,7 @@ export async function setWeeklyEntryStatus(
       };
     }
     const completedDate =
-      input.completedDate ?? deps.clock.now().toISOString().slice(0, 10);
+      input.completedDate ?? toLocalIsoDate(deps.clock.now());
     const log = await completeTask(deps, {
       workspaceId: input.workspaceId,
       taskId: entry.taskId,
@@ -256,30 +296,40 @@ export async function setWeeklyEntryStatus(
   }
 
   const wasCompleted = entry.status === 'done' || entry.completedDate !== null;
+  const updatedEntry = await deps.weeklyPool.save({
+    ...entry,
+    status,
+    completedDate: null
+  });
   await removeEntryCompletion(deps, input.workspaceId, entry);
   const remainingLogs = await deps.activityLogs.listByTask(
     input.workspaceId,
     entry.taskId
   );
   const task = await deps.tasks.findById(input.workspaceId, entry.taskId);
-  const updatedTask =
-    wasCompleted &&
-    remainingLogs.length === 0 &&
-    task !== null &&
-    task.status === 'done'
-      ? await setTaskStatus(deps, {
+  let updatedTask = task;
+  if (wasCompleted && task !== null && task.status === 'done') {
+    if (remainingLogs.length === 0) {
+      updatedTask = await setTaskStatus(deps, {
+        workspaceId: input.workspaceId,
+        taskId: entry.taskId,
+        status: 'todo',
+      });
+    } else {
+      const latestDoneDate = latestCompletedDate(remainingLogs);
+      if (latestDoneDate !== null && latestDoneDate !== task.doneDate) {
+        updatedTask = await setTaskStatus(deps, {
           workspaceId: input.workspaceId,
           taskId: entry.taskId,
-          status: 'todo',
-        })
-      : task;
+          status: 'done',
+          doneDate: latestDoneDate,
+        });
+      }
+    }
+  }
 
   return {
-    entry: await deps.weeklyPool.save({
-      ...entry,
-      status: input.status,
-      completedDate: null
-    }),
+    entry: updatedEntry,
     log: null,
     task: updatedTask
   };
@@ -292,12 +342,31 @@ export interface RemoveWeekCompletionInput {
 }
 
 export async function removeWeekCompletion(
-  deps: Pick<ExecutionDependencies, 'activityLogs' | 'tasks' | 'clock'>,
+  deps: Pick<ExecutionDependencies, 'activityLogs' | 'tasks' | 'clock'> &
+    Partial<Pick<ExecutionDependencies, 'weeklyPool'>>,
   input: RemoveWeekCompletionInput
 ): Promise<void> {
   const end = endOfWeek(input.weekStart);
-  const logs = await deps.activityLogs.listByTask(input.workspaceId, input.taskId);
   let removed = false;
+
+  if (deps.weeklyPool !== undefined) {
+    const entries = await deps.weeklyPool.listByTask(input.workspaceId, input.taskId);
+    for (const entry of entries) {
+      if (
+        entry.weekStart === input.weekStart &&
+        (entry.status === 'done' || entry.completedDate !== null)
+      ) {
+        await deps.weeklyPool.save({
+          ...entry,
+          status: 'todo',
+          completedDate: null,
+        });
+        removed = true;
+      }
+    }
+  }
+
+  const logs = await deps.activityLogs.listByTask(input.workspaceId, input.taskId);
   for (const log of logs) {
     if (isWithinDateRange(log.completedDate, input.weekStart, end)) {
       await deps.activityLogs.delete(input.workspaceId, log.id);
@@ -311,11 +380,24 @@ export async function removeWeekCompletion(
     input.taskId
   );
   const task = await deps.tasks.findById(input.workspaceId, input.taskId);
-  if (remaining.length === 0 && task !== null && task.status === 'done') {
+  if (task === null || task.status !== 'done') return;
+
+  if (remaining.length === 0) {
     await setTaskStatus(deps, {
       workspaceId: input.workspaceId,
       taskId: input.taskId,
       status: 'todo',
+    });
+    return;
+  }
+
+  const latestDoneDate = latestCompletedDate(remaining);
+  if (latestDoneDate !== null && latestDoneDate !== task.doneDate) {
+    await setTaskStatus(deps, {
+      workspaceId: input.workspaceId,
+      taskId: input.taskId,
+      status: 'done',
+      doneDate: latestDoneDate,
     });
   }
 }
@@ -325,9 +407,13 @@ async function removeEntryCompletion(
   workspaceId: WorkspaceId,
   entry: WeeklyPoolEntry
 ): Promise<void> {
+  const end = endOfWeek(entry.weekStart);
   const logs = await deps.activityLogs.listByTask(workspaceId, entry.taskId);
   for (const log of logs) {
-    if (log.entryId === entry.id) {
+    if (
+      log.entryId === entry.id ||
+      (log.entryId === null && isWithinDateRange(log.completedDate, entry.weekStart, end))
+    ) {
       await deps.activityLogs.delete(workspaceId, log.id);
     }
   }
@@ -345,10 +431,7 @@ export async function setActivityLogNote(
   deps: Pick<ExecutionDependencies, 'activityLogs'>,
   input: SetActivityLogNoteInput
 ): Promise<ActivityLog> {
-  const note = optionalNote(input.note);
-  if (note !== null && note.length > MAX_NOTE_LENGTH) {
-    throw new ValidationError(`Notes can be at most ${MAX_NOTE_LENGTH} characters.`);
-  }
+  const note = normalizeAndValidateNote(input.note);
   if (note === input.log.note) return input.log;
   return deps.activityLogs.save({ ...input.log, note });
 }

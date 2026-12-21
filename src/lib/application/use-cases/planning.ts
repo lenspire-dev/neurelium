@@ -9,7 +9,7 @@ import type { ClockPort } from '../../domain/ports/clock-port';
 import type { IdGeneratorPort } from '../../domain/ports/id-generator-port';
 import type { TaskRepository } from '../../domain/ports/task-repository';
 import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-repository';
-import { NotFoundError, ValidationError } from '../errors';
+import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { requireWeekStart } from '../validation';
 import { setTaskStatus } from './hierarchy';
 
@@ -61,6 +61,9 @@ export async function moveWeeklyPoolEntry(
 
   const entry = await deps.weeklyPool.findById(input.workspaceId, input.entryId);
   if (entry === null) throw new NotFoundError('Weekly pool entry not found.');
+  if (entry.status === 'done' || entry.completedDate !== null) {
+    throw new ConflictError('Completed entries cannot be moved to another week.');
+  }
   if (entry.weekStart === weekStart) return entry;
 
   return deps.weeklyPool.save({ ...entry, weekStart });
@@ -124,9 +127,15 @@ export async function previewWeekRollover(
     weekStart,
     endOfWeek(weekStart)
   );
-  const completedTaskIds = new Set(logs.map((log) => log.taskId));
+  const completedTaskIds = new Set(
+    logs.filter((log) => log.entryId === null).map((log) => log.taskId)
+  );
+  const completedEntryIds = new Set(
+    logs.flatMap((log) => (log.entryId !== null ? [log.entryId] : []))
+  );
   const isDone = (entry: WeeklyPoolEntry) =>
     entry.status === 'done' ||
+    completedEntryIds.has(entry.id) ||
     (entry.status === 'todo' && completedTaskIds.has(entry.taskId));
 
   return {
@@ -155,11 +164,29 @@ export async function rolloverWeek(
     workspaceId: input.workspaceId,
     weekStart: fromWeekStart,
   });
-  const moved: WeeklyPoolEntry[] = [];
-  // shortcut: moves are sequential; Phase 3 should wrap this in a backend transaction.
+  const targetEntries = await deps.weeklyPool.listByWeek(
+    input.workspaceId,
+    toWeekStart
+  );
+  const existingTaskIds = new Set(targetEntries.map((entry) => entry.taskId));
+  const createdAt = deps.clock.now().toISOString();
+  const created: WeeklyPoolEntry[] = [];
+
   for (const entry of preview.incomplete) {
-    moved.push(await deps.weeklyPool.save({ ...entry, weekStart: toWeekStart }));
+    if (existingTaskIds.has(entry.taskId)) continue;
+    existingTaskIds.add(entry.taskId);
+    created.push(
+      await deps.weeklyPool.save({
+        id: asWeeklyPoolEntryId(deps.ids.next()),
+        workspaceId: input.workspaceId,
+        taskId: entry.taskId,
+        weekStart: toWeekStart,
+        status: 'todo',
+        completedDate: null,
+        createdAt,
+      })
+    );
   }
 
-  return moved;
+  return created;
 }

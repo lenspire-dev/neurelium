@@ -2,6 +2,7 @@ import { collectCategorySubtreeIds } from '../../domain/algorithms/hierarchy';
 import type { CategoryId, TaskId, WorkspaceId } from '../../domain/models/identifiers';
 import type { ActivityLogRepository } from '../../domain/ports/activity-log-repository';
 import type { CategoryRepository } from '../../domain/ports/category-repository';
+import type { MilestoneRepository } from '../../domain/ports/milestone-repository';
 import type { TaskRepository } from '../../domain/ports/task-repository';
 import type { TopicRepository } from '../../domain/ports/topic-repository';
 import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-repository';
@@ -13,6 +14,7 @@ export interface DeletionDependencies {
   readonly tasks: TaskRepository;
   readonly weeklyPool: WeeklyPoolRepository;
   readonly activityLogs: ActivityLogRepository;
+  readonly milestones?: MilestoneRepository;
 }
 
 export interface DeleteTaskInput {
@@ -27,11 +29,23 @@ export async function deleteTask(
   const task = await deps.tasks.findById(input.workspaceId, input.taskId);
   if (task === null) throw new NotFoundError('Task not found.');
 
-  await deleteTaskContent(
-    deps,
-    input.workspaceId,
-    new Set<TaskId>([input.taskId])
-  );
+  const [entries, logs] = await Promise.all([
+    deps.weeklyPool.listByTask(input.workspaceId, input.taskId),
+    deps.activityLogs.listByTask(input.workspaceId, input.taskId),
+  ]);
+  const entryIds = new Set(entries.map((entry) => entry.id));
+
+  for (const log of logs) {
+    if (
+      log.taskId === input.taskId ||
+      (log.entryId !== null && entryIds.has(log.entryId))
+    ) {
+      await deps.activityLogs.delete(input.workspaceId, log.id);
+    }
+  }
+  for (const entry of entries) {
+    await deps.weeklyPool.delete(input.workspaceId, entry.id);
+  }
   await deps.tasks.delete(input.workspaceId, input.taskId);
 }
 
@@ -69,13 +83,26 @@ export async function deleteCategorySubtree(
 
   await deleteTaskContent(deps, input.workspaceId, taskIds);
 
+  if (deps.milestones !== undefined) {
+    const milestones = await deps.milestones.listByWorkspace(input.workspaceId);
+    for (const milestone of milestones) {
+      const inScope =
+        (milestone.scope.kind === 'category' &&
+          categoryIds.has(milestone.scope.categoryId)) ||
+        (milestone.scope.kind === 'topic' && topicIds.has(milestone.scope.topicId));
+      if (inScope) {
+        await deps.milestones.delete(input.workspaceId, milestone.id);
+      }
+    }
+  }
+
   for (const taskId of taskIds) {
     await deps.tasks.delete(input.workspaceId, taskId);
   }
   for (const topicId of topicIds) {
     await deps.topics.delete(input.workspaceId, topicId);
   }
-  for (const categoryId of categoryIds) {
+  for (const categoryId of [...categoryIds].reverse()) {
     await deps.categories.delete(input.workspaceId, categoryId);
   }
 }
