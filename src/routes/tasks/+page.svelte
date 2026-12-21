@@ -33,20 +33,26 @@
   <SegmentedControl
     tabs
     label={t('nav.tasks')}
-    options={tabs.map((item) => ({ value: item.value, label: t(item.key) }))}
+    options={tabs.map((item) => ({
+      value: item.value,
+      label: t(item.key),
+      controls: `tasks-panel-${item.value}`
+    }))}
     value={tab}
     onselect={select}
   />
 
-  {#if !app.canEditPlan && tab !== 'week'}
+  {#if !app.canEditPlan && app.workspaceRole !== 'viewer' && tab !== 'week'}
     <p class="rounded-2xl bg-muted px-3 py-2 text-xs text-muted-foreground">{t('tasks.readOnly')}</p>
   {/if}
 
-  {#if tab === 'week'}
-    <WeekPanel />
-  {:else if tab === 'hierarchy'}
-    <HierarchyPanel />
-  {:else}
-    <MilestonesPanel />
-  {/if}
+  <div id={`tasks-panel-${tab}`} role="tabpanel">
+    {#if tab === 'week'}
+      <WeekPanel />
+    {:else if tab === 'hierarchy'}
+      <HierarchyPanel />
+    {:else}
+      <MilestonesPanel />
+    {/if}
+  </div>
 </div>

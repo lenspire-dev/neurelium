@@ -11,6 +11,7 @@
   import {
     Building2,
     ChevronRight,
+    LogOut,
     Palette,
     RotateCcw,
     Trash2,
@@ -140,6 +141,17 @@
     if (confirmed) await app.deleteWorkspace();
   }
 
+  async function leaveWorkspace() {
+    if (app.workspace === null) return;
+    const confirmed = await askConfirm({
+      title: t('settings.leaveTitle', { name: app.workspace.name }),
+      description: t('settings.leaveBody'),
+      confirmLabel: t('settings.leaveConfirm'),
+      destructive: true
+    });
+    if (confirmed) await app.leaveWorkspace();
+  }
+
   const selectClass = 'select-field';
 </script>
 
@@ -248,7 +260,7 @@
       {:else if app.members.length === 0}
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2">
           <p class="text-sm text-muted-foreground">{t('members.empty')}</p>
-          <Button variant="outline" size="sm" onclick={() => app.loadMembers()} disabled={app.membersLoading}>
+          <Button variant="outline" size="sm" class="min-h-10" onclick={() => app.loadMembers()} disabled={app.membersLoading}>
             {t('common.retry')}
           </Button>
         </div>
@@ -272,7 +284,7 @@
             <div class="flex flex-wrap items-center gap-2">
               {#if app.canManageMembers && member.role !== 'owner'}
                 <select
-                  class="select-field-sm min-w-32 w-auto"
+                  class="select-field-sm min-h-10 min-w-32 w-auto"
                   aria-label={t('field.role')}
                   disabled={app.busy}
                   value={member.role}
@@ -294,6 +306,7 @@
                   <Button
                     variant="ghost"
                     size="sm"
+                    class="min-h-10"
                     disabled={app.busy}
                     onclick={() => resendInvite(member)}
                   >
@@ -304,6 +317,7 @@
                   <Button
                     variant="ghost"
                     size="sm"
+                    class="min-h-10"
                     disabled={app.busy}
                     onclick={() => transferOwnership(member)}
                   >
@@ -313,6 +327,7 @@
                 <Button
                   variant="ghost"
                   size="sm"
+                  class="min-h-10"
                   disabled={app.busy}
                   onclick={() => removeMember(member)}
                 >
@@ -427,8 +442,22 @@
             {t('settings.deleteHint')}
           </p>
         </div>
-        <Button variant="destructive" onclick={deleteWorkspace} disabled={app.busy}>
+        <Button variant="destructive" class="min-h-10" onclick={deleteWorkspace} disabled={app.busy}>
           <Trash2 class="size-4" /> {t('common.delete')}
+        </Button>
+      </div>
+    </section>
+  {:else if app.workspace !== null}
+    <section class="surface ring-1 ring-destructive/30 p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-destructive">{t('settings.leaveWorkspace')}</h2>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {t('settings.leaveHint')}
+          </p>
+        </div>
+        <Button variant="destructive" class="min-h-10" onclick={leaveWorkspace} disabled={app.busy}>
+          <LogOut class="size-4" /> {t('settings.leaveConfirm')}
         </Button>
       </div>
     </section>

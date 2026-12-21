@@ -46,7 +46,9 @@
           </p>
         {:else}
           <p class="font-heading text-xl font-bold">{t('turtle.allDoneTitle')}</p>
-          <p class="mt-1.5 opacity-85">{t('turtle.allDoneBody')}</p>
+          <p class="mt-1.5 opacity-85">
+            {app.canRecordProgress ? t('turtle.allDoneBody') : t('turtle.allDoneViewer')}
+          </p>
         {/if}
       </div>
       {#if primary !== null && app.canRecordProgress}

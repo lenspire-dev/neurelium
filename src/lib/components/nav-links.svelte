@@ -13,7 +13,10 @@
   ];
 
   function isActive(href: string): boolean {
-    return href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+    const path = page.url.pathname;
+    if (href === '/') return path === '/';
+    if (href === '/dashboard' && path.startsWith('/logs')) return true;
+    return path.startsWith(href);
   }
 </script>
 

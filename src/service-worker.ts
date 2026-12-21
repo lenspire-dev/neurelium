@@ -14,11 +14,21 @@ const ASSETS = new Set([
 
 self.addEventListener('install', (event: ExtendableEvent) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll([...ASSETS]))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then(async (cache) => {
+      await Promise.allSettled([...ASSETS].map((asset) => cache.add(asset)));
+    })
   );
+});
+
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if (
+    event.data !== null &&
+    typeof event.data === 'object' &&
+    'type' in event.data &&
+    event.data.type === 'SKIP_WAITING'
+  ) {
+    void self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event: ExtendableEvent) => {
@@ -50,6 +60,11 @@ self.addEventListener('fetch', (event: FetchEvent) => {
   }
 
   if (ASSETS.has(target.href)) {
-    event.respondWith(caches.match(request).then((cached) => cached ?? fetch(request)));
+    event.respondWith(
+      caches
+        .open(CACHE)
+        .then((cache) => cache.match(request))
+        .then((cached) => cached ?? fetch(request))
+    );
   }
 });

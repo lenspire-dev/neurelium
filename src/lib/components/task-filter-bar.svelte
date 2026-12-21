@@ -132,7 +132,7 @@
           <button
             type="button"
             class={cn(
-              'h-9 rounded-full border px-3 text-xs font-medium',
+              'min-h-10 rounded-full border px-3 text-xs font-medium',
               status === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'
             )}
             aria-pressed={status === 'all'}
@@ -144,7 +144,7 @@
             <button
               type="button"
               class={cn(
-                'h-9 rounded-full border px-3 text-xs font-medium',
+                'min-h-10 rounded-full border px-3 text-xs font-medium',
                 status === meta.value
                   ? 'border-primary bg-primary text-primary-foreground'
                   : 'bg-background hover:bg-muted'
@@ -164,7 +164,7 @@
           <button
             type="button"
             class={cn(
-              'h-9 rounded-full border px-3 text-xs font-medium',
+              'min-h-10 rounded-full border px-3 text-xs font-medium',
               weight === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'
             )}
             aria-pressed={weight === 'all'}
@@ -176,7 +176,7 @@
             <button
               type="button"
               class={cn(
-                'h-9 rounded-full border px-3 text-xs font-medium',
+                'min-h-10 min-w-10 rounded-full border px-3 text-xs font-medium',
                 weight === value
                   ? 'border-primary bg-primary text-primary-foreground'
                   : 'bg-background hover:bg-muted'

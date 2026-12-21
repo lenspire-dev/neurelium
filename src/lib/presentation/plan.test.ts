@@ -1,6 +1,23 @@
 import { describe, expect, test } from 'bun:test';
-import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from '../../../functions/import-tree/src/plans.js';
-import { planDetails, planName, PLAN_LIMITS } from './plan';
+import {
+  PLAN_LIMITS as SERVER_PLAN_LIMITS,
+  PLAN_NAMES as SERVER_PLAN_NAMES,
+  planName as serverPlanName,
+  resolvePlan as serverResolvePlan
+} from '../../../functions/import-tree/src/plans.js';
+import { planDetails, planName, PLAN_LIMITS, resolvePlan } from './plan';
+
+const LABEL_CASES: readonly (readonly string[])[] = [
+  [],
+  ['other'],
+  ['planfree'],
+  ['planpro'],
+  ['planteam'],
+  ['planfree', 'planpro'],
+  ['planpro', 'planteam'],
+  ['planfree', 'planteam', 'planpro'],
+  ['other', 'planpro']
+];
 
 describe('plan name', () => {
   test('uses the highest assigned plan', () => {
@@ -36,5 +53,20 @@ describe('plan details', () => {
 
   test('matches the limits enforced by the server', () => {
     expect(PLAN_LIMITS).toEqual(SERVER_PLAN_LIMITS);
+    expect(Object.keys(PLAN_LIMITS).sort()).toEqual(Object.keys(SERVER_PLAN_NAMES).sort());
+  });
+
+  test('matches server resolvePlan, PLAN_NAMES, and planName outputs', () => {
+    for (const labels of LABEL_CASES) {
+      const clientPlan = resolvePlan(labels);
+      const serverPlan = serverResolvePlan([...labels]);
+      expect(clientPlan).toBe(serverPlan);
+      expect(planName(labels)).toBe(serverPlanName(serverPlan));
+      expect(planName(labels)).toBe(SERVER_PLAN_NAMES[clientPlan]);
+    }
+
+    expect(planName(['planfree'])).toBe(SERVER_PLAN_NAMES.free);
+    expect(planName(['planpro'])).toBe(SERVER_PLAN_NAMES.pro);
+    expect(planName(['planteam'])).toBe(SERVER_PLAN_NAMES.team);
   });
 });

@@ -20,7 +20,7 @@
   {#if back}
     <a
       href={back.href}
-      class="-ml-1 inline-flex min-h-9 items-center gap-0.5 rounded-full pr-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+      class="-ml-1 inline-flex min-h-10 items-center gap-0.5 rounded-full pr-2 text-sm font-medium text-muted-foreground hover:text-foreground"
     >
       <ChevronLeft class="size-4" />{back.label}
     </a>

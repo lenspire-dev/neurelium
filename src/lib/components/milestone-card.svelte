@@ -43,6 +43,10 @@
   </span>
   <Progress
     value={view.progress.targetProgressPercentage}
+    ariaLabel={t('progress.milestone', {
+      title: view.milestone.title,
+      percent: formatPercent(view.progress.targetProgressPercentage)
+    })}
     class="mt-3 h-2"
     indicatorClass={meta.indicatorClass}
   />

@@ -20,29 +20,31 @@
 </script>
 
 <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
-  <div class="flex gap-1 text-[11px] text-muted-foreground">
-    <div class="flex flex-col gap-1 pr-1" aria-hidden="true">
-      <span class="h-4"></span>
-      {#each weekdays as date (date)}
-        <span class="flex h-6 items-center">{i18n.date(date, { weekday: 'short' })}</span>
-      {/each}
-    </div>
-    {#each weeks as week (week.start)}
-      <div class="flex w-6 flex-col gap-1">
-        <span class="h-4 whitespace-nowrap leading-4">
-          {week.monthDate === null ? '' : i18n.date(week.monthDate, { month: 'short' })}
-        </span>
-        {#each week.days as day (day.date)}
-          {@const label = `${i18n.date(day.date, { day: 'numeric', month: 'long' })}: ${t(`streak.outcome.${day.outcome}`)}`}
-          <span
-            class="size-6 rounded-[5px] {tone[day.outcome]} {day.isToday ? 'ring-2 ring-primary' : ''}"
-            role="img"
-            aria-label={label}
-            title={label}
-          ></span>
+  <div class="max-w-full overflow-x-auto pb-1">
+    <div class="flex w-fit gap-1 text-[11px] text-muted-foreground">
+      <div class="flex flex-col gap-1 pr-1" aria-hidden="true">
+        <span class="h-4"></span>
+        {#each weekdays as date (date)}
+          <span class="flex h-6 items-center">{i18n.date(date, { weekday: 'short' })}</span>
         {/each}
       </div>
-    {/each}
+      {#each weeks as week (week.start)}
+        <div class="flex w-6 flex-col gap-1">
+          <span class="h-4 whitespace-nowrap leading-4">
+            {week.monthDate === null ? '' : i18n.date(week.monthDate, { month: 'short' })}
+          </span>
+          {#each week.days as day (day.date)}
+            {@const label = `${i18n.date(day.date, { day: 'numeric', month: 'long' })}: ${t(`streak.outcome.${day.outcome}`)}`}
+            <span
+              class="size-6 rounded-[5px] {tone[day.outcome]} {day.isToday ? 'ring-2 ring-primary' : ''}"
+              role="img"
+              aria-label={label}
+              title={label}
+            ></span>
+          {/each}
+        </div>
+      {/each}
+    </div>
   </div>
   <ul class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
     {#each LEGEND as outcome (outcome)}

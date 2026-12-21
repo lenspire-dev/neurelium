@@ -235,11 +235,11 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     return [...categoryPath(topic.categoryId, app.categories).map((item) => item.name), topic.name].join(' / ');
   }
 
-  function deleteEditedTask() {
+  async function deleteEditedTask() {
     const task = taskEditing;
     if (task === null) return;
-    taskDialogOpen = false;
-    void deleteTask(task);
+    const deleted = await deleteTask(task);
+    if (deleted) taskDialogOpen = false;
   }
 
   function openCategoryCreate(parentId: CategoryId | null) {
@@ -500,15 +500,16 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     }
   }
 
-  async function deleteTask(task: Task) {
+  async function deleteTask(task: Task): Promise<boolean> {
     const confirmed = await askConfirm({
       title: t('del.taskTitle'),
       description: t('del.taskBody', { name: task.title }),
       confirmLabel: t('common.delete'),
       destructive: true
     });
-    if (!confirmed) return;
+    if (!confirmed) return false;
     await app.removeTask(task.id);
+    return true;
   }
 
   function colorMetaFor(categoryId: string) {
@@ -553,9 +554,23 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   </header>
 
   {#if app.canEditPlan && app.weekStart !== startOfWeek(app.today)}
-    <p class="rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell" role="status">
-      {t('h.addsToWeek', { week: i18n.date(app.weekStart, { day: 'numeric', month: 'long' }) })}
-    </p>
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
+      role="status"
+    >
+      <p>
+        {t('h.addsToWeek', { week: i18n.date(app.weekStart, { day: 'numeric', month: 'long' }) })}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        class="min-h-10"
+        disabled={app.busy}
+        onclick={() => void app.setWeek(startOfWeek(app.today))}
+      >
+        {t('h.returnToCurrentWeek')}
+      </Button>
+    </div>
   {/if}
 
   {#if app.categories.length === 0}
@@ -644,7 +659,14 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                   <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{t('h.manual')}</span>
                 {/if}
               </div>
-              <Progress value={status.completionPercentage} class="mt-2" />
+              <Progress
+                value={status.completionPercentage}
+                ariaLabel={t('progress.category', {
+                  name: selected.name,
+                  percent: formatPercent(status.completionPercentage)
+                })}
+                class="mt-2"
+              />
 
               {#if app.canEditPlan && offer === 'add'}
                 <Button class="mt-3 h-11 w-full" disabled={app.busy} onclick={() => app.addCategoryToCurrentWeek(selected!.id)}>
@@ -729,6 +751,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     <button
       type="button"
       class="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
+      aria-current={current ? 'true' : undefined}
       onclick={() => selectCategory(category)}
     >
       <span class="size-3 shrink-0 rounded-full {colorMetaFor(category.id).dotClass}" aria-hidden="true"></span>
@@ -740,7 +763,14 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         <span class="block text-xs text-muted-foreground">
           {t('h.doneOf', { done: status.completedTasks, total: status.totalTasks })}
         </span>
-        <Progress value={status.completionPercentage} class="mt-1.5" />
+        <Progress
+          value={status.completionPercentage}
+          ariaLabel={t('progress.category', {
+            name: category.name,
+            percent: formatPercent(status.completionPercentage)
+          })}
+          class="mt-1.5"
+        />
       </span>
     </button>
     <span class="flex w-16 shrink-0 justify-end">

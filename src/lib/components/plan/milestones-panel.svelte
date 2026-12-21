@@ -190,14 +190,16 @@
     }
   }
 
-  async function remove(id: string, name: string) {
+  async function remove(id: string, name: string): Promise<boolean> {
     const confirmed = await askConfirm({
       title: t('ms.deleteTitle'),
       description: t('ms.deleteBody', { name }),
       confirmLabel: t('common.delete'),
       destructive: true
     });
-    if (confirmed) await app.removeMilestone(id);
+    if (!confirmed) return false;
+    await app.removeMilestone(id);
+    return true;
   }
 
   function editSelected() {
@@ -207,11 +209,11 @@
     openEdit(view.milestone);
   }
 
-  function deleteSelected() {
+  async function deleteSelected() {
     const view = selectedView;
     if (view === null) return;
-    selectedId = null;
-    void remove(view.milestone.id, view.milestone.title);
+    const deleted = await remove(view.milestone.id, view.milestone.title);
+    if (deleted && selectedId === view.milestone.id) selectedId = null;
   }
 </script>
 

@@ -71,7 +71,7 @@
 
 <svelte:head><title>{t('nav.plan')} · Neurelium</title></svelte:head>
 
-<div class="space-y-4">
+<div class="mx-auto max-w-3xl space-y-4">
   <header>
     <p class="text-xs font-medium text-muted-foreground">{t('plan.today')}</p>
     <h1 class="text-3xl font-bold leading-tight tracking-tight">

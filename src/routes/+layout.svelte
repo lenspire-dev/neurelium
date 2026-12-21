@@ -12,7 +12,11 @@
   import { LoaderCircle } from '@lucide/svelte';
 
   let { children }: { children: Snippet } = $props();
-  let isPublicInvite = $derived(page.url.pathname === '/accept-invite');
+  let isPublicRoute = $derived(
+    page.url.pathname === '/accept-invite' ||
+      page.url.pathname === '/reset-password' ||
+      page.url.pathname === '/verify-email'
+  );
 
   onMount(() => {
     theme.init();
@@ -44,12 +48,12 @@
     <LoaderCircle class="size-6 animate-spin text-muted-foreground" aria-label={t('common.loading')} />
   </div>
 {:else if app.session === 'signed-out'}
-  {#if isPublicInvite}
+  {#if isPublicRoute}
     {@render children()}
   {:else}
     <LoginScreen />
   {/if}
-{:else if isPublicInvite && app.workspace === null}
+{:else if isPublicRoute && app.workspace === null}
   <main class="min-h-dvh bg-background px-4 py-10">
     {@render children()}
   </main>

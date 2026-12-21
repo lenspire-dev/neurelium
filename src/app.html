@@ -4,9 +4,22 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
+		<meta name="referrer" content="no-referrer" />
 		<meta name="theme-color" content="#1e3b2f" />
 		<script>
 			(() => {
+				try {
+					const storedLocale = localStorage.getItem('neurelium.locale');
+					const locale =
+						storedLocale === 'tr' || storedLocale === 'en'
+							? storedLocale
+							: (navigator.language || '').toLowerCase().startsWith('tr')
+								? 'tr'
+								: 'en';
+					document.documentElement.lang = locale;
+				} catch {
+					/* locale is a progressive enhancement */
+				}
 				try {
 					const stored = localStorage.getItem('neurelium-theme');
 					const dark =

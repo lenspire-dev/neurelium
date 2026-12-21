@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -58,7 +58,7 @@
   }
 
   let topicChoices = $derived(
-    app.topics.slice().sort((a, b) => a.name.localeCompare(b.name))
+    app.topics.slice().sort((a, b) => a.name.localeCompare(b.name, i18n.tag))
   );
   let categoryColors = $derived(buildCategoryColorMap(app.categories));
 
@@ -70,10 +70,10 @@
   }
 
   let logs = $derived.by(() => {
-    const query = logQuery.trim().toLocaleLowerCase();
+    const query = logQuery.trim().toLocaleLowerCase(i18n.tag);
     return app.activityLogs
       .filter((log) => {
-        if (query !== '' && !taskTitle(log).toLocaleLowerCase().includes(query)) {
+        if (query !== '' && !taskTitle(log).toLocaleLowerCase(i18n.tag).includes(query)) {
           return false;
         }
         if (topicFilter === 'all') return true;
@@ -82,16 +82,22 @@
       })
       .sort((a, b) => {
         if (activitySort === 'completed-asc') {
-          return a.completedDate.localeCompare(b.completedDate) || a.createdAt.localeCompare(b.createdAt);
+          return (
+            a.completedDate.localeCompare(b.completedDate, i18n.tag) ||
+            a.createdAt.localeCompare(b.createdAt, i18n.tag)
+          );
         }
-        if (activitySort === 'recorded') return b.createdAt.localeCompare(a.createdAt);
-        if (activitySort === 'task') return taskTitle(a).localeCompare(taskTitle(b));
-        return b.completedDate.localeCompare(a.completedDate) || b.createdAt.localeCompare(a.createdAt);
+        if (activitySort === 'recorded') return b.createdAt.localeCompare(a.createdAt, i18n.tag);
+        if (activitySort === 'task') return taskTitle(a).localeCompare(taskTitle(b), i18n.tag);
+        return (
+          b.completedDate.localeCompare(a.completedDate, i18n.tag) ||
+          b.createdAt.localeCompare(a.createdAt, i18n.tag)
+        );
       });
   });
 
   let events = $derived.by(() => {
-    const query = changeQuery.trim().toLocaleLowerCase();
+    const query = changeQuery.trim().toLocaleLowerCase(i18n.tag);
     if (query === '') return app.activityEvents;
     return app.activityEvents.filter((event) =>
       [
@@ -101,7 +107,7 @@
         t(activityActionKey(event.action))
       ]
         .join(' ')
-        .toLocaleLowerCase()
+        .toLocaleLowerCase(i18n.tag)
         .includes(query)
     );
   });
@@ -208,7 +214,7 @@
             ? t('logs.emptyHint')
             : t('logs.noMatchHint')}
         </p>
-        {#if app.activityLogs.length === 0}
+        {#if app.activityLogs.length === 0 && app.canEditPlan}
           <Button href="/tasks" class="mt-4">{t('turtle.planWeek')}</Button>
         {/if}
       </div>

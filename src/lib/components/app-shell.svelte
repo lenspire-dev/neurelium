@@ -201,16 +201,17 @@
       </div>
       {#if app.user}
         <div class="flex items-center gap-2 rounded-xl border bg-card p-2">
-          <a
-            href="/account"
-            aria-label={t('shell.account')}
-            class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-          >
-            {initials}
-          </a>
-          <a href="/account" class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-medium">{app.user.name ?? t('shell.student')}</span>
-            <span class="block truncate text-xs text-muted-foreground">{t(`role.${app.workspaceRole}`)}</span>
+          <a href="/account" class="flex min-w-0 flex-1 items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+              aria-hidden="true"
+            >
+              {initials}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium">{app.user.name ?? t('shell.student')}</span>
+              <span class="block truncate text-xs text-muted-foreground">{t(`role.${app.workspaceRole}`)}</span>
+            </span>
           </a>
           <a
             href="/settings"

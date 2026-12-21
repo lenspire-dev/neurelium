@@ -40,7 +40,7 @@
         onchange={() => (value = null)}
       />
       <span
-        class="grid size-9 place-items-center rounded-full border border-dashed border-muted-foreground/60 transition-shadow peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background {value ===
+        class="grid size-10 place-items-center rounded-full border border-dashed border-muted-foreground/60 transition-shadow peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background {value ===
         null
           ? 'ring-2 ring-muted-foreground ring-offset-2 ring-offset-background'
           : ''}"
@@ -62,7 +62,7 @@
           onchange={() => (value = key)}
         />
         <span
-          class="block size-9 rounded-full {meta.swatchClass} transition-shadow peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background {value ===
+          class="block size-10 rounded-full {meta.swatchClass} transition-shadow peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background {value ===
           key
             ? `ring-2 ring-offset-2 ring-offset-background ${meta.ringClass}`
             : ''}"

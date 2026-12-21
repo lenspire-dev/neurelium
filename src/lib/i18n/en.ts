@@ -608,7 +608,68 @@ export const en = {
   'week.addRepeatShort': 'Did it again',
   'week.removeRepeatShort': 'Remove one repeat',
   'week.removeShort': 'Remove from this week',
-  'week.entryActions': 'Options for {name}'
+  'week.entryActions': 'Options for {name}',
+
+  'plan.free': 'Free',
+  'plan.pro': 'Pro',
+  'plan.team': 'Team',
+
+  'login.modeLabel': 'Sign in or create account',
+  'login.forgotPassword': 'Forgot password?',
+  'login.forgotTitle': 'Reset password',
+  'login.forgotHint': 'Enter your email and we will send a password reset link.',
+  'login.sendReset': 'Send reset link',
+  'login.resetSent': 'If an account exists for {email}, a reset link has been sent.',
+  'login.backToSignIn': 'Back to sign in',
+  'login.emailRequired': 'Enter a valid email address.',
+
+  'reset.pageTitle': 'Reset password',
+  'reset.title': 'Choose a new password',
+  'reset.hint': 'Use at least 8 characters.',
+  'reset.submit': 'Update password',
+  'reset.incomplete': 'This reset link is incomplete or invalid. Request a new one.',
+  'reset.short': 'Password must be at least 8 characters.',
+  'reset.mismatch': 'Passwords do not match.',
+  'reset.done': 'Your password has been updated. You can now sign in.',
+  'reset.failed': 'Could not reset password. The link may have expired.',
+  'reset.goToLogin': 'Go to sign in',
+
+  'verify.pageTitle': 'Verify email',
+  'verify.title': 'Email verification',
+  'verify.working': 'Verifying your email…',
+  'verify.done': 'Your email address has been verified.',
+  'verify.incomplete': 'This verification link is incomplete or invalid.',
+  'verify.failed': 'Could not verify your email. The link may have expired.',
+  'verify.goHome': 'Go to app',
+
+  'account.emailVerified': 'Verified',
+  'account.emailUnverified': 'Not verified',
+  'account.sendVerification': 'Send verification email',
+  'account.verificationSent': 'Verification email sent. Check your inbox.',
+  'account.verificationFailed': 'Could not send verification email.',
+  'account.exportTitle': 'Your data',
+  'account.exportHint': 'Download a JSON export of the active workspace.',
+  'account.exportJson': 'Export my data (JSON)',
+  'account.exportDone': 'Export downloaded.',
+  'account.deleteTitle': 'Delete account',
+  'account.deleteHint': 'Permanently delete your account and personal data.',
+  'account.deleteConfirmTitle': 'Delete your account?',
+  'account.deleteConfirmBody': 'This permanently deletes your account. Workspaces you solely own must be deleted or transferred first. This cannot be undone.',
+  'account.deleteFailed': 'Could not delete account.',
+
+  'settings.leaveWorkspace': 'Leave workspace',
+  'settings.leaveHint': 'Remove yourself from this workspace. You will need a new invite to rejoin.',
+  'settings.leaveTitle': 'Leave “{name}”?',
+  'settings.leaveBody': 'You will lose access to this workspace until invited again.',
+  'settings.leaveConfirm': 'Leave workspace',
+
+  'emoji.customLabel': 'Custom emoji',
+  'turtle.allDoneViewer': 'This week’s pool is complete.',
+  'h.returnToCurrentWeek': 'Return to this week',
+
+  'progress.milestone': '{title}: {percent} progress',
+  'progress.topic': '{name}: {percent} complete',
+  'progress.category': '{name}: {percent} complete'
 } as const;
 
 export type MessageKey = keyof typeof en;

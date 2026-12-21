@@ -9,14 +9,25 @@
   import { Label } from '#lib/components/ui/label/index.js';
   import {
     planDetails,
-    planName,
     PLAN_LIMITS,
     resolvePlan
   } from '#lib/presentation/plan.js';
-  import { BadgeCheck, KeyRound, LogOut, Mail, UserRound } from '@lucide/svelte';
+  import {
+    BadgeCheck,
+    Download,
+    KeyRound,
+    LogOut,
+    Mail,
+    ShieldAlert,
+    ShieldCheck,
+    Trash2,
+    UserRound
+  } from '@lucide/svelte';
 
   let labels = $derived(app.user?.labels ?? []);
-  let plan = $derived(app.plan?.name ?? planName(labels));
+  let planKey = $derived(app.plan?.plan ?? resolvePlan(labels));
+  let plan = $derived(t(`plan.${planKey}`));
+  let emailVerified = $derived(app.user?.emailVerification === true);
   let details = $derived(
     planDetails(app.plan?.limits ?? PLAN_LIMITS[resolvePlan(labels)])
   );
@@ -38,7 +49,10 @@
 
   let nameMessage = $state<{ kind: 'error' | 'success'; text: string } | null>(null);
   let emailMessage = $state<{ kind: 'error' | 'success'; text: string } | null>(null);
+  let verifyMessage = $state<{ kind: 'error' | 'success'; text: string } | null>(null);
   let passwordMessage = $state<{ kind: 'error' | 'success'; text: string } | null>(null);
+  let exportMessage = $state<string | null>(null);
+  let deleteError = $state<string | null>(null);
 
   $effect(() => {
     const user = app.user;
@@ -125,6 +139,47 @@
       destructive: true
     });
     if (confirmed) await app.signOutEverywhere();
+  }
+
+  async function sendVerification() {
+    verifyMessage = null;
+    app.clearError();
+    const ok = await app.requestEmailVerification();
+    if (ok) {
+      verifyMessage = { kind: 'success', text: t('account.verificationSent') };
+    } else {
+      verifyMessage = { kind: 'error', text: app.error ?? t('account.verificationFailed') };
+      app.clearError();
+    }
+  }
+
+  function exportData() {
+    exportMessage = null;
+    const json = app.exportWorkspaceJson();
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `neurelium-export-${app.today}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    exportMessage = t('account.exportDone');
+  }
+
+  async function deleteAccount() {
+    deleteError = null;
+    const confirmed = await askConfirm({
+      title: t('account.deleteConfirmTitle'),
+      description: t('account.deleteConfirmBody'),
+      confirmLabel: t('account.deleteTitle'),
+      destructive: true
+    });
+    if (!confirmed) return;
+    app.clearError();
+    const ok = await app.deleteAccount();
+    if (!ok) {
+      deleteError = app.error ?? t('account.deleteFailed');
+      app.clearError();
+    }
   }
 </script>
 
@@ -222,15 +277,50 @@
   </section>
 
   <section class="surface p-4 sm:p-5">
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Mail class="size-5" />
       </span>
-      <div>
-        <h2 class="text-sm font-semibold">{t('field.email')}</h2>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold">{t('field.email')}</h2>
+          <span
+            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium {emailVerified
+              ? 'bg-primary/10 text-primary'
+              : 'bg-shell-muted text-shell-foreground dark:text-shell'}"
+          >
+            {#if emailVerified}
+              <ShieldCheck class="size-3.5" aria-hidden="true" />
+              {t('account.emailVerified')}
+            {:else}
+              <ShieldAlert class="size-3.5" aria-hidden="true" />
+              {t('account.emailUnverified')}
+            {/if}
+          </span>
+        </div>
         <p class="text-xs text-muted-foreground">{t('account.emailHint')}</p>
       </div>
+      {#if !emailVerified}
+        <Button
+          variant="outline"
+          class="min-h-10"
+          disabled={app.busy}
+          onclick={sendVerification}
+        >
+          {t('account.sendVerification')}
+        </Button>
+      {/if}
     </div>
+    {#if verifyMessage}
+      <p
+        class="mt-3 rounded-xl px-3 py-2 text-sm {verifyMessage.kind === 'error'
+          ? 'bg-destructive/10 text-destructive'
+          : 'bg-primary/10 text-primary'}"
+        role={verifyMessage.kind === 'error' ? 'alert' : 'status'}
+      >
+        {verifyMessage.text}
+      </p>
+    {/if}
     <form class="mt-4 space-y-3" onsubmit={saveEmail} novalidate>
       <div class="space-y-2">
         <Label for="account-email">{t('field.email')}</Label>
@@ -332,6 +422,28 @@
   <section class="surface p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
+        <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Download class="size-5" />
+        </span>
+        <div>
+          <h2 class="text-sm font-semibold">{t('account.exportTitle')}</h2>
+          <p class="text-xs text-muted-foreground">{t('account.exportHint')}</p>
+        </div>
+      </div>
+      <Button variant="outline" class="min-h-10" onclick={exportData} disabled={app.workspace === null}>
+        {t('account.exportJson')}
+      </Button>
+    </div>
+    {#if exportMessage}
+      <p class="mt-3 rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
+        {exportMessage}
+      </p>
+    {/if}
+  </section>
+
+  <section class="surface p-4 sm:p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
         <span class="grid size-10 place-items-center rounded-xl bg-destructive/10 text-destructive">
           <LogOut class="size-5" />
         </span>
@@ -340,9 +452,32 @@
           <p class="text-xs text-muted-foreground">{t('account.sessionsHint')}</p>
         </div>
       </div>
-      <Button variant="outline" onclick={signOutEverywhere} disabled={app.busy}>
+      <Button variant="outline" class="min-h-10" onclick={signOutEverywhere} disabled={app.busy}>
         {t('account.signOutEverywhere')}
       </Button>
     </div>
+  </section>
+
+  <section class="surface ring-1 ring-destructive/30 p-4 sm:p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="grid size-10 place-items-center rounded-xl bg-destructive/10 text-destructive">
+          <Trash2 class="size-5" />
+        </span>
+        <div>
+          <h2 class="text-sm font-semibold text-destructive">{t('account.deleteTitle')}</h2>
+          <p class="text-xs text-muted-foreground">{t('account.deleteHint')}</p>
+        </div>
+      </div>
+      <Button variant="destructive" class="min-h-10" onclick={deleteAccount} disabled={app.busy}>
+        <Trash2 class="size-4" />
+        {t('account.deleteTitle')}
+      </Button>
+    </div>
+    {#if deleteError}
+      <p class="mt-3 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        {deleteError}
+      </p>
+    {/if}
   </section>
 </div>

@@ -104,6 +104,10 @@
     </div>
     <Progress
       value={view.progress.targetProgressPercentage}
+      ariaLabel={t('progress.milestone', {
+        title: view.milestone.title,
+        percent: formatPercent(view.progress.targetProgressPercentage)
+      })}
       class="mt-2 h-2.5"
       indicatorClass={meta.indicatorClass}
     />
@@ -191,30 +195,34 @@
       <h3 class="text-sm font-semibold">{t('ms.momentum')}</h3>
       <p class="text-xs text-muted-foreground">{t('ms.momentumHint')}</p>
     </div>
-    <div class="mt-2 flex h-24 items-end gap-1">
-      {#each momentum as week (week.weekStart)}
-        <div class="flex h-full flex-1 flex-col justify-end">
-          <div
-            class={cn(
-              'w-full rounded-t',
-              week.weight > 0 ? scopeColor.barClass : 'bg-muted'
-            )}
-            style:height={week.weight > 0
-              ? `${Math.max(8, Math.round((week.weight / maxMomentum) * 100))}%`
-              : '2px'}
-            role="img"
-            aria-label={t('ms.weekBar', { date: formatDate(week.weekStart), weight: formatWeight(week.weight), n: week.count })}
-            title={t('ms.weekTitle', { date: formatDate(week.weekStart), weight: formatWeight(week.weight) })}
-          ></div>
+    <div class="mt-2 overflow-x-auto pb-1">
+      <div class="min-w-[20rem]">
+        <div class="flex h-24 items-end gap-1">
+          {#each momentum as week (week.weekStart)}
+            <div class="flex h-full flex-1 flex-col justify-end">
+              <div
+                class={cn(
+                  'w-full rounded-t',
+                  week.weight > 0 ? scopeColor.barClass : 'bg-muted'
+                )}
+                style:height={week.weight > 0
+                  ? `${Math.max(8, Math.round((week.weight / maxMomentum) * 100))}%`
+                  : '2px'}
+                role="img"
+                aria-label={t('ms.weekBar', { date: formatDate(week.weekStart), weight: formatWeight(week.weight), n: week.count })}
+                title={t('ms.weekTitle', { date: formatDate(week.weekStart), weight: formatWeight(week.weight) })}
+              ></div>
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
-    <div class="mt-1 flex gap-1">
-      {#each momentum as week (week.weekStart)}
-        <span class="flex-1 text-center text-[10px] text-muted-foreground">
-          {formatDate(week.weekStart)}
-        </span>
-      {/each}
+        <div class="mt-1 flex gap-1">
+          {#each momentum as week (week.weekStart)}
+            <span class="flex-1 whitespace-nowrap text-center text-[10px] text-muted-foreground">
+              {formatDate(week.weekStart)}
+            </span>
+          {/each}
+        </div>
+      </div>
     </div>
     {#if momentum.every((week) => week.weight === 0)}
       <p class="mt-1 text-xs text-muted-foreground">
@@ -237,6 +245,10 @@
             </div>
             <Progress
               value={item.completionPercentage}
+              ariaLabel={t('progress.topic', {
+                name: item.topic.name,
+                percent: formatPercent(item.completionPercentage)
+              })}
               class="mt-1 h-1.5"
               indicatorClass={scopeColor.barClass}
             />
