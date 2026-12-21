@@ -31,6 +31,33 @@
                 ".git"
             ],
             "vars": []
+        },
+        {
+            "$id": "notifier",
+            "name": "Push notifier",
+            "runtime": "node-22",
+            "path": "functions/notifier",
+            "entrypoint": "src/main.js",
+            "commands": "npm install",
+            "execute": [],
+            "events": [
+                "databases.neurelium.tables.activity_logs.rows.*.create"
+            ],
+            "schedule": "*/15 * * * *",
+            "timeout": 60,
+            "enabled": true,
+            "logging": true,
+            "scopes": [
+                "rows.read",
+                "rows.write",
+                "teams.read",
+                "users.read"
+            ],
+            "ignore": [
+                "node_modules",
+                ".git"
+            ],
+            "vars": []
         }
     ]
 }

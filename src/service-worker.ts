@@ -68,3 +68,96 @@ self.addEventListener('fetch', (event: FetchEvent) => {
     );
   }
 });
+
+interface PushPayload {
+  readonly title?: string;
+  readonly body?: string;
+  readonly url?: string;
+  readonly tag?: string;
+  readonly icon?: string;
+  readonly badge?: string;
+}
+
+function parsePushPayload(event: PushEvent): PushPayload {
+  if (event.data === null) return {};
+  try {
+    const parsed: unknown = event.data.json();
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as PushPayload;
+    }
+    return {};
+  } catch {
+    try {
+      const text = event.data.text().trim();
+      return text.length > 0 ? { body: text } : {};
+    } catch {
+      return {};
+    }
+  }
+}
+
+function resolveNotificationUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string' || rawUrl.trim() === '') return scope;
+  try {
+    const resolved = new URL(rawUrl, scope);
+    return resolved.origin === self.location.origin ? resolved.href : scope;
+  } catch {
+    return scope;
+  }
+}
+
+self.addEventListener('push', (event: PushEvent) => {
+  const payload = parsePushPayload(event);
+  const title =
+    typeof payload.title === 'string' && payload.title.trim() !== ''
+      ? payload.title.trim()
+      : 'Neurelium';
+  const targetUrl = resolveNotificationUrl(payload.url);
+
+  const options: NotificationOptions = {
+    body: typeof payload.body === 'string' ? payload.body : '',
+    icon: typeof payload.icon === 'string' ? payload.icon : url('favicon.svg'),
+    badge: typeof payload.badge === 'string' ? payload.badge : url('favicon.svg'),
+    data: { url: targetUrl }
+  };
+  if (typeof payload.tag === 'string' && payload.tag.trim() !== '') {
+    options.tag = payload.tag.trim();
+  }
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification.data !== null &&
+    typeof event.notification.data === 'object' &&
+    'url' in event.notification.data
+      ? event.notification.data.url
+      : undefined;
+  const targetUrl = resolveNotificationUrl(rawUrl);
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+      for (const client of clients) {
+        if (client.url === targetUrl && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      const sameOrigin = clients.find((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      if (sameOrigin !== undefined) {
+        if ('navigate' in sameOrigin) {
+          await sameOrigin.navigate(targetUrl).catch(() => undefined);
+        }
+        return sameOrigin.focus();
+      }
+      return self.clients.openWindow(targetUrl);
+    })
+  );
+});

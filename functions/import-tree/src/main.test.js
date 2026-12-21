@@ -408,6 +408,82 @@ describe('validation (G-05, G-06, G-07, G-08)', () => {
     expect(ownerCalls.createRow[0].data.createdAt).not.toBe('1999-01-01T00:00:00.000Z');
     expect(ownerCalls.createRow[0].data.updatedAt).not.toBe('1999-01-01T00:00:00.000Z');
   });
+
+  test('createRow validates optional durationMinutes on activity_logs', async () => {
+    const { context, calls } = createContext({ userId: 'learner-1' });
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'activity_logs',
+      rowId: 'log-default',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        completedDate: '2026-12-21'
+      }
+    });
+    expect(calls.createRow[0].data.durationMinutes).toBeNull();
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'activity_logs',
+      rowId: 'log-null',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        completedDate: '2026-12-21',
+        durationMinutes: null
+      }
+    });
+    expect(calls.createRow[1].data.durationMinutes).toBeNull();
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'activity_logs',
+      rowId: 'log-min',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        completedDate: '2026-12-21',
+        durationMinutes: 1
+      }
+    });
+    expect(calls.createRow[2].data.durationMinutes).toBe(1);
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'activity_logs',
+      rowId: 'log-max',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        completedDate: '2026-12-21',
+        durationMinutes: 1440
+      }
+    });
+    expect(calls.createRow[3].data.durationMinutes).toBe(1440);
+
+    for (const invalid of [0, 1441, 12.5, 'abc']) {
+      try {
+        await handleAction(context, {
+          action: 'createRow',
+          tableId: 'activity_logs',
+          rowId: `log-bad-${String(invalid)}`,
+          data: {
+            workspaceId: 'ws-1',
+            taskId: 'task-1',
+            completedDate: '2026-12-21',
+            durationMinutes: invalid
+          }
+        });
+        throw new Error(`should have rejected ${String(invalid)}`);
+      } catch (error) {
+        expect(error).toBeInstanceOf(AppError);
+        expect(error.status).toBe(400);
+        expect(error.code).toBe('VALIDATION_ERROR');
+      }
+    }
+  });
 });
 
 describe('new server actions', () => {

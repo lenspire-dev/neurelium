@@ -297,6 +297,18 @@ function dailyTargetPercent(value, path) {
   return value;
 }
 
+function durationMinutes(value, path) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 1440) {
+    throw new AppError(
+      `${path} must be an integer from 1 to 1440.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return value;
+}
+
 function color(value, path) {
   if (value === undefined || value === null || value === '') return null;
   if (!COLORS.has(value)) {
@@ -943,6 +955,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
           'taskId',
           'entryId',
           'completedDate',
+          'durationMinutes',
           'note',
           'taskName',
           'topicName',
@@ -968,6 +981,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
         taskId,
         entryId,
         completedDate: isoDate(input.completedDate, 'data.completedDate'),
+        durationMinutes: durationMinutes(input.durationMinutes, 'data.durationMinutes'),
         note: nullableText(input.note, 'data.note', MAX_NOTE_LENGTH),
         taskName: nullableText(input.taskName, 'data.taskName', MAX_NAME_LENGTH),
         topicName: nullableText(input.topicName, 'data.topicName', MAX_NAME_LENGTH),

@@ -1,0 +1,9 @@
+{
+  "name": "neurelium-notifier",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "node-appwrite": "^31.1.0",
+    "web-push": "^3.6.7"
+  }
+}

@@ -15,9 +15,14 @@ export const APPWRITE_SYSTEM_TABLES = {
   subscriptions: 'subscriptions'
 } as const;
 
+export const APPWRITE_USER_TABLES = {
+  pushSubscriptions: 'push_subscriptions'
+} as const;
+
 export type AppwriteTableId =
   | (typeof APPWRITE_TABLES)[keyof typeof APPWRITE_TABLES]
-  | (typeof APPWRITE_SYSTEM_TABLES)[keyof typeof APPWRITE_SYSTEM_TABLES];
+  | (typeof APPWRITE_SYSTEM_TABLES)[keyof typeof APPWRITE_SYSTEM_TABLES]
+  | (typeof APPWRITE_USER_TABLES)[keyof typeof APPWRITE_USER_TABLES];
 
 export interface AppwriteColumn {
   readonly key: string;
@@ -25,6 +30,8 @@ export interface AppwriteColumn {
   readonly size?: number;
   readonly required?: boolean;
   readonly array?: boolean;
+  readonly min?: number;
+  readonly max?: number;
 }
 
 export interface AppwriteIndex {
@@ -217,6 +224,7 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       id('taskId'),
       optionalId('entryId'),
       date('completedDate'),
+      { key: 'durationMinutes', type: 'integer', required: false, min: 1, max: 1440 },
       note('note'),
       name('taskName', false),
       name('topicName', false),
@@ -280,6 +288,26 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       timestamp('currentPeriodEnd'),
       { key: 'provider', type: 'varchar', size: 32, required: false },
       { key: 'providerSubscriptionId', type: 'varchar', size: 128, required: false }
+    ],
+    indexes: [keyIndex('idx_user', 'userId')]
+  }
+];
+
+export const APPWRITE_USER_SCHEMA: readonly AppwriteTableDefinition[] = [
+  {
+    id: APPWRITE_USER_TABLES.pushSubscriptions,
+    name: 'Push subscriptions',
+    columns: [
+      id('userId'),
+      { key: 'endpoint', type: 'varchar', size: 1024, required: true },
+      { key: 'p256dh', type: 'varchar', size: 256, required: true },
+      { key: 'auth', type: 'varchar', size: 256, required: true },
+      { key: 'timezone', type: 'varchar', size: 64, required: true },
+      { key: 'eveningTime', type: 'varchar', size: 16, required: true },
+      { key: 'types', type: 'varchar', size: 512, required: true },
+      { key: 'lastSent', type: 'text', required: false },
+      timestamp('createdAt'),
+      timestamp('updatedAt')
     ],
     indexes: [keyIndex('idx_user', 'userId')]
   }
