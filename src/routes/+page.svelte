@@ -9,15 +9,22 @@
   import DayStrip from '#lib/components/day-strip.svelte';
   import PoolTaskRow from '#lib/components/pool-task-row.svelte';
   import NotePrompt from '#lib/components/note-prompt.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
   import { startOfWeek } from '#lib/domain/algorithms/week.js';
+  import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
+  import { DEFAULT_WEIGHT_GRADE } from '#lib/domain/models/weight.js';
   import { weekWeights } from '#lib/presentation/dashboard.js';
   import type { IsoDate } from '#lib/domain/models/common.js';
   import { formatPercent } from '#lib/presentation/format.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
-  import { NotebookPen } from '@lucide/svelte';
+  import { NotebookPen, Plus, Timer } from '@lucide/svelte';
 
   let selectedDay = $state<IsoDate>(app.today);
   let prompt = $state<{ entryId: string; taskName: string } | null>(null);
+  let inlineTask = $state('');
+  let inlineSubmitting = $state(false);
+  let inlineAdded = $state(false);
 
   onMount(() => {
     const current = startOfWeek(app.today);
@@ -67,6 +74,34 @@
   function completed(entryId: string, taskName: string) {
     prompt = { entryId, taskName };
   }
+
+  async function submitInlineQuickAdd(event: SubmitEvent) {
+    event.preventDefault();
+    const raw = inlineTask.trim();
+    if (raw === '' || inlineSubmitting || app.busy) return;
+    const drafts = parseQuickTaskLines(raw);
+    if (drafts.length === 0) return;
+    inlineSubmitting = true;
+    inlineAdded = false;
+    try {
+      const validTopicId =
+        app.lastTopicId !== '' && app.topics.some((topic) => topic.id === app.lastTopicId)
+          ? app.lastTopicId
+          : undefined;
+      const count = await app.quickAddTasks({
+        ...(validTopicId !== undefined ? { topicId: validTopicId } : {}),
+        lines: [raw],
+        weight: DEFAULT_WEIGHT_GRADE,
+        addToWeek: true
+      });
+      if (count > 0 && app.error === null) {
+        inlineTask = '';
+        inlineAdded = true;
+      }
+    } finally {
+      inlineSubmitting = false;
+    }
+  }
 </script>
 
 <svelte:head><title>{t('nav.plan')} · Neurelium</title></svelte:head>
@@ -105,6 +140,34 @@
   <WeekCloseCard />
 
   <DayStrip bind:selected={selectedDay} />
+
+  {#if selectedDay === app.today && app.canEditPlan}
+    <form class="space-y-1.5" onsubmit={submitInlineQuickAdd}>
+      <div class="flex items-center gap-2 surface-sm p-1.5">
+        <Input
+          bind:value={inlineTask}
+          placeholder={t('plan.quickAddPlaceholder')}
+          aria-label={t('plan.quickAddLabel')}
+          class="h-10 flex-1 border-0 bg-transparent shadow-none focus-visible:ring-0"
+          maxlength={160}
+          disabled={inlineSubmitting || app.busy}
+          oninput={() => (inlineAdded = false)}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          class="h-10 shrink-0 rounded-xl px-3.5"
+          disabled={inlineSubmitting || app.busy || inlineTask.trim() === ''}
+        >
+          <Plus class="size-4" />
+          {t('plan.quickAddButton')}
+        </Button>
+      </div>
+      {#if inlineAdded}
+        <p class="px-1 text-xs font-medium text-primary" role="status">{t('plan.quickAddAdded')}</p>
+      {/if}
+    </form>
+  {/if}
 
   {#if selectedDay === app.today}
     {#if alternativeItems.length > 0}
@@ -154,7 +217,15 @@
         <ul class="mt-2 divide-y">
           {#each dayLogs as log (log.id)}
             <li class="py-2 text-sm">
-              <p class="font-medium">{logTitle(log)}</p>
+              <div class="flex items-start justify-between gap-2">
+                <p class="font-medium">{logTitle(log)}</p>
+                {#if log.durationMinutes != null && log.durationMinutes > 0}
+                  <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                    <Timer class="size-3" aria-hidden="true" />
+                    {t('timer.minutesShort', { n: log.durationMinutes })}
+                  </span>
+                {/if}
+              </div>
               <p class="text-xs text-muted-foreground">{log.categoryName ?? ''}</p>
               {#if log.note}
                 <p class="mt-1 flex gap-1.5 text-xs text-muted-foreground">

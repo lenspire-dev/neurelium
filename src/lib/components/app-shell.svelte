@@ -6,6 +6,7 @@
   import NavLinks from './nav-links.svelte';
   import BottomTabs from './bottom-tabs.svelte';
   import QuickAddSheet from './quick-add-sheet.svelte';
+  import FocusTimer from './focus-timer.svelte';
   import StreakBadge from './streak-badge.svelte';
   import ThemeToggle from './theme-toggle.svelte';
   import TurtleMascot from './turtle-mascot.svelte';
@@ -328,3 +329,4 @@
 </Modal>
 
 <QuickAddSheet />
+<FocusTimer />

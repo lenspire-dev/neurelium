@@ -1,19 +1,27 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import PageHeader from '#lib/components/page-header.svelte';
   import { i18n, LOCALES, t, type Locale } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
+  import {
+    notifications,
+    NOTIFICATION_TYPES,
+    type NotificationType
+  } from '#lib/state/notifications.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
   import ThemeToggle from '#lib/components/theme-toggle.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import {
+    Bell,
     Building2,
     ChevronRight,
     LogOut,
     Palette,
     RotateCcw,
+    Send,
     Trash2,
     UserRound,
     UserPlus,
@@ -32,6 +40,41 @@
   let workspaceSuccess = $state<string | null>(null);
   let memberSuccess = $state<string | null>(null);
   let inviteSuccess = $state<string | null>(null);
+  let testNotifSent = $state(false);
+  let sendingTestNotif = $state(false);
+
+  onMount(() => {
+    notifications.load();
+  });
+
+  async function toggleNotifications() {
+    testNotifSent = false;
+    if (notifications.subscribed) {
+      await notifications.disable();
+    } else {
+      await notifications.enable();
+    }
+  }
+
+  async function handleSendTestNotification() {
+    if (sendingTestNotif) return;
+    testNotifSent = false;
+    sendingTestNotif = true;
+    try {
+      const ok = await notifications.sendTest();
+      if (ok) testNotifSent = true;
+    } finally {
+      sendingTestNotif = false;
+    }
+  }
+
+  function notificationTypeLabel(type: NotificationType) {
+    return t(`notifications.type.${type}`);
+  }
+
+  function notificationTypeHint(type: NotificationType) {
+    return t(`notifications.type.${type}Hint`);
+  }
 
   $effect(() => {
     const workspace = app.workspace;
@@ -379,6 +422,111 @@
         {t('members.inviteOwnerOnly')}
       </p>
     {/if}
+  </section>
+
+  <section class="surface p-4 sm:p-5">
+    <div class="flex items-center gap-3">
+      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+        <Bell class="size-5" />
+      </span>
+      <div>
+        <h2 class="text-sm font-semibold">{t('notifications.title')}</h2>
+        <p class="text-xs text-muted-foreground">{t('notifications.subtitle')}</p>
+      </div>
+    </div>
+
+    <div class="mt-4 space-y-4">
+      {#if !notifications.supported}
+        <p class="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          {t('notifications.unsupported')}
+        </p>
+      {/if}
+
+      <p class="rounded-xl bg-shell-muted/60 px-3 py-2 text-xs text-shell-foreground dark:text-shell">
+        {t('notifications.iosHint')}
+      </p>
+
+      {#if notifications.permission === 'denied'}
+        <p class="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+          {t('notifications.denied')}
+        </p>
+      {/if}
+
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="text-sm font-medium">
+            {notifications.subscribed ? t('notifications.enabled') : t('notifications.disabled')}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant={notifications.subscribed ? 'outline' : 'default'}
+          class="min-h-10 shrink-0"
+          disabled={notifications.loading || !notifications.supported || notifications.permission === 'denied'}
+          onclick={toggleNotifications}
+        >
+          {notifications.subscribed ? t('notifications.disable') : t('notifications.enable')}
+        </Button>
+      </div>
+
+      <div class="space-y-1.5">
+        <Label for="evening-time">{t('notifications.eveningTime')}</Label>
+        <div class="flex flex-wrap items-center gap-3">
+          <Input
+            id="evening-time"
+            type="time"
+            value={notifications.eveningTime}
+            class="h-10 w-36"
+            onchange={(event) => notifications.setEveningTime(event.currentTarget.value)}
+          />
+          <p class="text-xs text-muted-foreground">{t('notifications.eveningTimeHint')}</p>
+        </div>
+      </div>
+
+      <fieldset class="space-y-2">
+        <legend class="text-sm font-medium">{t('notifications.typesLabel')}</legend>
+        <div class="divide-y rounded-xl border bg-background">
+          {#each NOTIFICATION_TYPES as type (type)}
+            <label class="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-3 py-2.5">
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium">{notificationTypeLabel(type)}</span>
+                <span class="block text-xs text-muted-foreground">{notificationTypeHint(type)}</span>
+              </span>
+              <input
+                type="checkbox"
+                class="size-5 shrink-0 accent-[var(--primary)]"
+                checked={notifications.types[type]}
+                onchange={() => notifications.toggleType(type)}
+              />
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+
+      {#if notifications.error}
+        <p class="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+          {notifications.error}
+        </p>
+      {/if}
+      {#if testNotifSent}
+        <p class="rounded-xl bg-primary/10 px-3 py-2 text-xs text-primary" role="status">
+          {t('notifications.testSent')}
+        </p>
+      {/if}
+
+      <div class="flex justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          class="min-h-10"
+          disabled={!notifications.supported || notifications.loading || sendingTestNotif}
+          onclick={handleSendTestNotification}
+        >
+          <Send class="size-4" />
+          {t('notifications.sendTest')}
+        </Button>
+      </div>
+    </div>
   </section>
 
   <section class="surface p-4 sm:p-5">

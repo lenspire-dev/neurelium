@@ -19,7 +19,9 @@
     suggestCategoryColor
   } from '#lib/presentation/category-color.js';
   import { countCategoryImport, parseCategoryImport } from '#lib/presentation/json-import.js';
-import { calculateCategoryStatus } from '#lib/domain/algorithms/category-status.js';
+  import { getStarterTemplates, type StarterTemplate } from '#lib/presentation/starter-templates.js';
+  import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
+  import { calculateCategoryStatus } from '#lib/domain/algorithms/category-status.js';
   import { formatDate, formatPercent, formatTimestamp } from '#lib/presentation/format.js';
   import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
   import {
@@ -103,6 +105,10 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let importDialogOpen = $state(false);
   let importJson = $state('');
   let importError = $state<string | null>(null);
+  let inlineTitles = $state<Record<string, string>>({});
+  let inlineSavingTopicId = $state<string | null>(null);
+  let applyingTemplateId = $state<string | null>(null);
+  let templates = $derived(getStarterTemplates(i18n.locale));
 
   const IMPORT_TEMPLATE = JSON.stringify(
     {
@@ -520,6 +526,34 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   function topicTasks(topicId: string): Task[] {
     return sortTasks(app.tasksForTopic(topicId), 'created', 'desc');
   }
+
+  async function applyTemplate(template: StarterTemplate) {
+    if (applyingTemplateId !== null || app.busy) return;
+    applyingTemplateId = template.id;
+    try {
+      await app.importCategoryTree(template.category);
+    } finally {
+      applyingTemplateId = null;
+    }
+  }
+
+  async function submitInlineTask(topic: Topic, event: SubmitEvent) {
+    event.preventDefault();
+    const raw = (inlineTitles[topic.id] ?? '').trim();
+    if (raw === '' || inlineSavingTopicId !== null || app.busy) return;
+    const draft = parseQuickTaskLines(raw)[0];
+    const title = draft?.title ?? raw;
+    const weight = draft?.weight ?? DEFAULT_WEIGHT_GRADE;
+    inlineSavingTopicId = topic.id;
+    try {
+      const createdId = await app.addTask(topic.id, title, weight);
+      if (createdId !== null && app.error === null) {
+        inlineTitles[topic.id] = '';
+      }
+    } finally {
+      inlineSavingTopicId = null;
+    }
+  }
 </script>
 
 
@@ -574,14 +608,48 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   {/if}
 
   {#if app.categories.length === 0}
-    <div class="surface-dashed p-8 text-center">
-      <ListTree class="mx-auto size-8 text-muted-foreground" />
-      <h3 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h3>
-      <p class="mt-1 text-sm text-muted-foreground">{t('h.noCategoriesHint')}</p>
+    <div class="space-y-4">
+      <div class="surface-dashed p-8 text-center">
+        <ListTree class="mx-auto size-8 text-muted-foreground" />
+        <h3 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h3>
+        <p class="mt-1 text-sm text-muted-foreground">{t('h.noCategoriesHint')}</p>
+        {#if app.canEditPlan}
+          <Button class="mt-4" onclick={() => openCategoryCreate(null)}>
+            <Plus class="size-4" /> {t('h.addFirstCategory')}
+          </Button>
+        {/if}
+      </div>
+
       {#if app.canEditPlan}
-        <Button class="mt-4" onclick={() => openCategoryCreate(null)}>
-          <Plus class="size-4" /> {t('h.addFirstCategory')}
-        </Button>
+        <section class="space-y-3" aria-labelledby="templates-title">
+          <div class="text-center">
+            <h4 id="templates-title" class="text-sm font-semibold">{t('h.templatesTitle')}</h4>
+            <p class="text-xs text-muted-foreground">{t('h.templatesHint')}</p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            {#each templates as template (template.id)}
+              {@const meta = CATEGORY_COLOR_META[template.color]}
+              <button
+                type="button"
+                class="surface-sm flex flex-col items-start gap-2 p-4 text-left transition-colors hover:bg-muted/60 disabled:opacity-50"
+                disabled={app.busy || applyingTemplateId !== null}
+                onclick={() => applyTemplate(template)}
+              >
+                <div class="flex w-full items-center justify-between gap-2">
+                  <span class="flex items-center gap-2">
+                    <span class="size-2.5 shrink-0 rounded-full {meta.dotClass}" aria-hidden="true"></span>
+                    <span class="text-xl" aria-hidden="true">{template.icon}</span>
+                  </span>
+                  <span class="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+                    {applyingTemplateId === template.id ? '…' : t('h.useTemplate')}
+                  </span>
+                </div>
+                <span class="font-heading text-sm font-bold leading-snug">{template.label}</span>
+                <span class="text-xs leading-snug text-muted-foreground">{template.description}</span>
+              </button>
+            {/each}
+          </div>
+        </section>
       {/if}
     </div>
   {:else if searching}
@@ -723,9 +791,30 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                     </ul>
                   {/if}
                   {#if app.canEditPlan}
-                    <Button variant="ghost" size="sm" class="mb-1 h-11 w-full justify-start pl-6 text-muted-foreground" onclick={() => openTaskCreate(topic.id)}>
-                      <Plus class="size-4" /> {t('h.addTask')}
-                    </Button>
+                    <form
+                      class="flex items-center gap-1.5 border-t py-1.5 pl-6 pr-1"
+                      onsubmit={(event) => submitInlineTask(topic, event)}
+                    >
+                      <Input
+                        value={inlineTitles[topic.id] ?? ''}
+                        oninput={(event) => (inlineTitles[topic.id] = event.currentTarget.value)}
+                        placeholder={t('h.inlineAddPlaceholder')}
+                        aria-label={t('h.inlineAddLabel', { topic: topic.name })}
+                        class="h-10 flex-1 text-sm"
+                        maxlength={120}
+                        disabled={app.busy || inlineSavingTopicId === topic.id}
+                      />
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        size="icon"
+                        class="size-10 shrink-0 text-primary"
+                        aria-label={t('h.inlineAddLabel', { topic: topic.name })}
+                        disabled={app.busy || inlineSavingTopicId === topic.id || (inlineTitles[topic.id] ?? '').trim() === ''}
+                      >
+                        <Plus class="size-4" />
+                      </Button>
+                    </form>
                   {/if}
                 {/if}
               </div>

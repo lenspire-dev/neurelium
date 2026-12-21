@@ -15,7 +15,7 @@
   } from '#lib/presentation/activity-event.js';
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
   import { activityDetailText } from '#lib/presentation/activity-detail.js';
-  import { History, ListChecks, NotebookPen } from '@lucide/svelte';
+  import { History, ListChecks, NotebookPen, Timer } from '@lucide/svelte';
 
   let activityMode = $state<'completions' | 'changes'>('completions');
   let activitySort = $state<'completed-desc' | 'completed-asc' | 'recorded' | 'task'>(
@@ -187,7 +187,15 @@
                     aria-hidden="true"
                   ></span>
                   <div class="min-w-0 flex-1">
-                    <p class="line-clamp-2 text-sm font-medium">{taskTitle(log)}</p>
+                    <div class="flex items-start justify-between gap-2">
+                      <p class="line-clamp-2 text-sm font-medium">{taskTitle(log)}</p>
+                      {#if log.durationMinutes != null && log.durationMinutes > 0}
+                        <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                          <Timer class="size-3" aria-hidden="true" />
+                          {t('timer.minutesShort', { n: log.durationMinutes })}
+                        </span>
+                      {/if}
+                    </div>
                     <p class="truncate text-xs text-muted-foreground">
                       {logCategoryName(log)}{#if loggedLater(log)} · {t('logs.recordedAt', { date: formatTimestamp(log.createdAt) })}{/if}
                     </p>

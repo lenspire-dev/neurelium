@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
+  import { timer } from '#lib/state/timer.svelte.js';
   import { setEntryStatusGuarded } from '#lib/state/guarded-actions.js';
   import { t } from '#lib/i18n/index.svelte.js';
   import WeightBadge from '#lib/components/weight-badge.svelte';
@@ -9,7 +10,7 @@
   import { endOfWeek, isWithinDateRange } from '#lib/domain/algorithms/week.js';
   import type { Task } from '#lib/domain/models/hierarchy.js';
   import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
-  import { Check } from '@lucide/svelte';
+  import { Check, Timer } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
 
   let {
@@ -90,5 +91,16 @@
     {/if}
   </div>
   <WeightBadge value={task.taskWeight} />
+  {#if !done && app.canRecordProgress && inThisWeek}
+    <button
+      type="button"
+      class="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+      aria-label={t('timer.openFor', { name })}
+      title={t('timer.openFor', { name })}
+      onclick={() => timer.openForTask({ id: task.id, title: name, entryId: entry.id })}
+    >
+      <Timer class="size-4" aria-hidden="true" />
+    </button>
+  {/if}
   {#if actions}{@render actions()}{/if}
 </li>

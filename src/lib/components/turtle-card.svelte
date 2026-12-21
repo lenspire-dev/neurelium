@@ -1,11 +1,12 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
+  import { timer } from '#lib/state/timer.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import TurtleMascot from './turtle-mascot.svelte';
   import { recommendationText } from '#lib/presentation/recommendation-text.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
-  import { Check } from '@lucide/svelte';
+  import { Check, Timer } from '@lucide/svelte';
 
   let { oncompleted }: { oncompleted?: (entryId: string, taskName: string) => void } = $props();
 
@@ -52,7 +53,7 @@
         {/if}
       </div>
       {#if primary !== null && app.canRecordProgress}
-        <div class="mt-3 flex gap-2">
+        <div class="mt-3 flex flex-wrap gap-2">
           <Button
             class="h-11 rounded-full bg-shell px-5 font-bold text-shell-foreground hover:bg-shell/90"
             onclick={done}
@@ -60,6 +61,21 @@
           >
             <Check class="size-4" />
             {t('common.done')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            class="h-11 rounded-full bg-primary-foreground/15 px-4 font-semibold text-primary-foreground hover:bg-primary-foreground/25 hover:text-primary-foreground"
+            aria-label={t('timer.openFor', { name })}
+            onclick={() =>
+              timer.openForTask({
+                id: primary.task.id,
+                title: name,
+                entryId: entry?.id ?? null
+              })}
+          >
+            <Timer class="size-4" />
+            {t('timer.openQuick')}
           </Button>
         </div>
       {:else if poolEmpty && app.canEditPlan}
