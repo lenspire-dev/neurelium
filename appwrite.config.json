@@ -43,7 +43,8 @@
             "events": [
                 "databases.neurelium.tables.activity_logs.rows.*.create"
             ],
-            "schedule": "*/15 * * * *",
+            "schedule": "",
+            "interval": 900,
             "timeout": 60,
             "enabled": true,
             "logging": true,
