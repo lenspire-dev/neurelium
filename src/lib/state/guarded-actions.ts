@@ -39,8 +39,7 @@ export async function setEntryStatusGuarded(entryId: string, status: TaskStatus)
     });
     if (!ok) return false;
   }
-  await app.setEntryStatus(entryId, status);
-  return true;
+  return app.setEntryStatus(entryId, status);
 }
 
 export async function removeEntryRepeatGuarded(entryId: string): Promise<void> {

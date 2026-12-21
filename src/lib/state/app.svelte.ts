@@ -1,4 +1,4 @@
-import { t } from '#lib/i18n/index.svelte.js';
+import { i18n, t } from '#lib/i18n/index.svelte.js';
 import { roleCapabilities, type RoleCapabilities } from '#lib/domain/models/role-capabilities.js';
 import { readOnlyTasks } from '#lib/application/read-only-tasks.js';
 import {
@@ -14,7 +14,6 @@ import {
   PUBLIC_APPWRITE_PROJECT_ID
 } from '$app/env/public';
 import {
-  addDays,
   daysBetween,
   endOfWeek,
   isWithinDateRange,
@@ -70,12 +69,22 @@ import {
   asTopicId,
   asMilestoneId,
   asTaskId,
+  asUserId,
   asWeeklyPoolEntryId,
   asWorkspaceId
 } from '#lib/domain/models/identifiers.js';
 import type { AuthenticatedUser } from '#lib/domain/ports/auth-port.js';
-import { createAppwriteInfrastructureFromEnv } from '#lib/infrastructure/appwrite/index.js';
-import { isNotFoundError } from '#lib/infrastructure/appwrite/errors.js';
+import {
+  createAppwriteInfrastructureFromEnv,
+  type RealtimeRowEvent
+} from '#lib/infrastructure/appwrite/index.js';
+import {
+  isAppwriteException,
+  isFunctionError,
+  isNotFoundError,
+  isUnauthorizedError
+} from '#lib/infrastructure/appwrite/errors.js';
+import { rowToTask } from '#lib/infrastructure/appwrite/mappers.js';
 import {
   addTaskToWeek,
   completeTask,
@@ -104,6 +113,9 @@ type SessionState = 'loading' | 'signed-out' | 'signed-in';
 
 const EMPTY_RECOMMENDATION: RecommendationResult = { primary: null, alternatives: [] };
 const ACTIVE_WORKSPACE_KEY = 'neurelium-active-workspace';
+const WEEK_CLOSE_KEY_PREFIX = 'neurelium.dismissedWeekCloses';
+const HISTORY_WEEKS = 26;
+const RECENT_EVENTS_LIMIT = 50;
 
 function storedWorkspaceId(): string | null {
   if (typeof window === 'undefined') return null;
@@ -123,11 +135,25 @@ function storeWorkspaceId(workspaceId: string): void {
   }
 }
 
+function clearStoredWorkspaceId(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+  } catch {
+    /* storage can be unavailable in private mode */
+  }
+}
+
+function isAcceptInviteRoute(): boolean {
+  return typeof window !== 'undefined' && window.location.pathname === '/accept-invite';
+}
+
 export class AppStore {
   session = $state<SessionState>('loading');
   user = $state<AuthenticatedUser | null>(null);
   plan = $state<PlanInfo | null>(null);
   planLoading = $state(false);
+  planError = $state<string | null>(null);
   workspaces = $state<readonly Workspace[]>([]);
   workspace = $state<Workspace | null>(null);
   members = $state<readonly WorkspaceMember[]>([]);
@@ -140,25 +166,30 @@ export class AppStore {
   activityLogs = $state<readonly ActivityLog[]>([]);
   activityEvents = $state<readonly ActivityEvent[]>([]);
   weekEntries = $state<readonly WeeklyPoolEntry[]>([]);
-  /** Pool entries of every week; the selected week is kept in `weekEntries`. */
+  /** Pool entries within the loaded window; the selected week is mirrored in `weekEntries`. */
   allEntries = $state<readonly WeeklyPoolEntry[]>([]);
-  dismissedWeekCloses = $state<readonly string[]>(readDismissedWeekCloses());
+  dismissedWeekCloses = $state<readonly string[]>([]);
   recommendation = $state<RecommendationResult>(EMPTY_RECOMMENDATION);
   weekStart = $state<WeekStart>(startOfWeek(toIsoDate(new Date())));
   today = $state<IsoDate>(toIsoDate(new Date()));
-  busy = $state(false);
+  private busyCount = $state(0);
   error = $state<string | null>(null);
   initialized = $state(false);
 
   private infrastructure: Infrastructure | null = null;
   private initPromise: Promise<void> | null = null;
   private loadToken = 0;
-  private writeQueue = new Map<string, Promise<void>>();
+  private loadedFromWeek: WeekStart | null = null;
+  private writeQueue = new Map<string, Promise<unknown>>();
+  private pendingRealtimeRefresh = false;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
-  private optimisticSeq = 0;
   private eventsAvailable = true;
   private realtimeUnsubscribe: (() => void) | null = null;
   private realtimeWorkspaceId: string | null = null;
+
+  get busy(): boolean {
+    return this.busyCount > 0;
+  }
 
   async init(): Promise<void> {
     if (this.initialized) return;
@@ -167,8 +198,8 @@ export class AppStore {
     return this.initPromise;
   }
 
-  async signIn(email: string, password: string): Promise<void> {
-    await this.withBusy(async () => {
+  async signIn(email: string, password: string): Promise<boolean> {
+    return this.withBusy(async () => {
       const infra = this.requireInfrastructure();
       const user = await infra.auth.signIn({ email, password });
       this.user = user;
@@ -177,8 +208,8 @@ export class AppStore {
     });
   }
 
-  async signUp(name: string, email: string, password: string): Promise<void> {
-    await this.withBusy(async () => {
+  async signUp(name: string, email: string, password: string): Promise<boolean> {
+    return this.withBusy(async () => {
       const infra = this.requireInfrastructure();
       const user = await infra.auth.signUp({ name, email, password });
       this.user = user;
@@ -190,30 +221,24 @@ export class AppStore {
   async signOut(): Promise<void> {
     await this.withBusy(async () => {
       await this.requireInfrastructure().auth.signOut();
-      this.user = null;
-      this.plan = null;
-      this.session = 'signed-out';
-      this.workspace = null;
-      this.workspaces = [];
-      this.members = [];
-      this.clearWorkspaceData();
+      this.resetSessionState(true);
     });
   }
 
-  async updateName(name: string): Promise<void> {
-    await this.withBusy(async () => {
+  async updateName(name: string): Promise<boolean> {
+    return this.withBusy(async () => {
       this.user = await this.requireInfrastructure().auth.updateName(name);
     });
   }
 
-  async updateEmail(email: string, password: string): Promise<void> {
-    await this.withBusy(async () => {
+  async updateEmail(email: string, password: string): Promise<boolean> {
+    return this.withBusy(async () => {
       this.user = await this.requireInfrastructure().auth.updateEmail({ email, password });
     });
   }
 
-  async updatePassword(password: string, oldPassword: string): Promise<void> {
-    await this.withBusy(async () => {
+  async updatePassword(password: string, oldPassword: string): Promise<boolean> {
+    return this.withBusy(async () => {
       await this.requireInfrastructure().auth.updatePassword({ password, oldPassword });
     });
   }
@@ -221,10 +246,17 @@ export class AppStore {
   async loadPlan(): Promise<void> {
     if (this.user === null || this.planLoading) return;
     this.planLoading = true;
+    this.planError = null;
     try {
       this.plan = await this.requireInfrastructure().writer.getPlan();
-    } catch {
+    } catch (error) {
+      if (isUnauthorizedError(error)) {
+        this.handleUnauthorized();
+        return;
+      }
       this.plan = null;
+      this.planError = messageFor(error);
+      console.warn('Failed to load plan:', error);
     } finally {
       this.planLoading = false;
     }
@@ -233,26 +265,23 @@ export class AppStore {
   async signOutEverywhere(): Promise<void> {
     await this.withBusy(async () => {
       await this.requireInfrastructure().auth.deleteSessions();
-      this.user = null;
-      this.plan = null;
-      this.session = 'signed-out';
-      this.workspace = null;
-      this.workspaces = [];
-      this.members = [];
-      this.clearWorkspaceData();
+      this.resetSessionState(true);
     });
   }
 
   async selectWorkspace(workspaceId: string): Promise<void> {
     const workspace = this.workspaces.find((item) => item.id === workspaceId);
     if (workspace === undefined) return;
+    this.members = [];
+    this.clearWorkspaceData();
     this.workspace = workspace;
+    this.dismissedWeekCloses = readDismissedWeekCloses(this.user?.id, workspace.id);
     storeWorkspaceId(workspace.id);
     await this.refresh();
   }
 
-  async createWorkspace(name: string): Promise<void> {
-    await this.withBusy(async () => {
+  async createWorkspace(name: string): Promise<boolean> {
+    return this.withBusy(async () => {
       const infra = this.requireInfrastructure();
       const user = this.requireUser();
       const now = infra.clock.now().toISOString();
@@ -268,7 +297,10 @@ export class AppStore {
       };
       const saved = await infra.workspaces.create(workspace);
       this.workspaces = await infra.workspaces.listAccessible();
+      this.members = [];
+      this.clearWorkspaceData();
       this.workspace = saved;
+      this.dismissedWeekCloses = readDismissedWeekCloses(user.id, saved.id);
       storeWorkspaceId(saved.id);
       await this.refresh();
       await this.recordEvent({
@@ -284,7 +316,7 @@ export class AppStore {
     if (this.workspace === null || this.user === null) return 'viewer';
     if (this.workspace.ownerId === this.user.id) return 'owner';
     return (
-      this.members.find((member) => member.userId === this.user?.id)?.role ?? 'member'
+      this.members.find((member) => member.userId === this.user?.id)?.role ?? 'viewer'
     );
   }
 
@@ -307,6 +339,10 @@ export class AppStore {
     return this.capabilities.manageMembers;
   }
 
+  get canManageWorkspace(): boolean {
+    return this.capabilities.manageWorkspace;
+  }
+
   get canEditPlan(): boolean {
     return this.capabilities.editPlan;
   }
@@ -316,7 +352,7 @@ export class AppStore {
   }
 
   get canDelete(): boolean {
-    return this.workspaceRole === 'owner';
+    return this.workspaceRole === 'owner' || this.workspaceRole === 'admin';
   }
 
   get canWrite(): boolean {
@@ -328,13 +364,13 @@ export class AppStore {
     weekStartsOn?: WorkspaceWeekStart;
     categoryOverrideMode?: Workspace['categoryOverrideMode'];
     dailyTargetPercent?: number;
-  }): Promise<void> {
+  }): Promise<boolean> {
     const current = this.workspace;
-    if (current === null) return;
-    if (current.ownerId !== this.user?.id) {
-      throw new Error(t('error.ownerSettings'));
-    }
-    await this.withBusy(async () => {
+    if (current === null) return false;
+    return this.withBusy(async () => {
+      if (current.ownerId !== this.user?.id) {
+        throw new Error(t('error.ownerSettings'));
+      }
       const infra = this.requireInfrastructure();
       const workspace: Workspace = {
         id: current.id,
@@ -349,14 +385,10 @@ export class AppStore {
         createdAt: current.createdAt,
         updatedAt: infra.clock.now().toISOString()
       };
-      const created = await infra.team.ensureTeam(workspace);
       const saved = await infra.workspaces.save(workspace);
-      if (created) {
-        await infra.workspaces.migratePermissions(saved);
-      } else {
-        await infra.team.renameTeam(saved);
+      if (this.workspace?.id === saved.id) {
+        this.workspace = saved;
       }
-      this.workspace = saved;
       this.workspaces = this.workspaces.map((item) =>
         item.id === saved.id ? saved : item
       );
@@ -370,21 +402,20 @@ export class AppStore {
   }
 
   async loadMembers(): Promise<void> {
-    if (this.workspace === null) return;
+    const workspace = this.workspace;
+    if (workspace === null) return;
     this.membersLoading = true;
     try {
       const infra = this.requireInfrastructure();
-      const isOwner = this.workspace.ownerId === this.user?.id;
-      if (isOwner && (await infra.team.ensureTeam(this.workspace))) {
-        const saved = await infra.workspaces.save(this.workspace);
-        await infra.workspaces.migratePermissions(saved);
-        this.workspace = saved;
-        this.workspaces = this.workspaces.map((item) =>
-          item.id === saved.id ? saved : item
-        );
+      const loaded = await infra.team.listMembers(workspace);
+      if (this.workspace?.id === workspace.id) {
+        this.members = loaded;
       }
-      this.members = await infra.team.listMembers(this.workspace);
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        this.handleUnauthorized();
+        return;
+      }
       this.error = messageFor(error);
     } finally {
       this.membersLoading = false;
@@ -394,59 +425,88 @@ export class AppStore {
   async inviteMember(
     email: string,
     role: Exclude<WorkspaceRole, 'owner'>
-  ): Promise<void> {
-    if (this.workspace === null) return;
-    if (!this.canManageMembers) {
-      throw new Error(t('error.cannotInvite'));
-    }
-    await this.withBusy(async () => {
-      const infra = this.requireInfrastructure();
-      const isOwner = this.workspace!.ownerId === this.user?.id;
-      if (isOwner && (await infra.team.ensureTeam(this.workspace!))) {
-        const saved = await infra.workspaces.save(this.workspace!);
-        await infra.workspaces.migratePermissions(saved);
-        this.workspace = saved;
-        this.workspaces = this.workspaces.map((item) =>
-          item.id === saved.id ? saved : item
-        );
+  ): Promise<boolean> {
+    const workspace = this.workspace;
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      if (!this.canManageMembers) {
+        throw new Error(t('error.cannotInvite'));
       }
+      const infra = this.requireInfrastructure();
       await infra.team.invite(
-        this.workspace!,
+        workspace,
         email,
         role,
         `${window.location.origin}/accept-invite`
       );
-      await this.grantLearnerAccess(role);
-      this.members = await infra.team.listMembers(this.workspace!);
+      const updatedMembers = await infra.team.listMembers(workspace);
+      if (this.workspace?.id === workspace.id) {
+        this.members = updatedMembers;
+      }
+      const normalizedEmail = email.trim().toLowerCase();
+      const invitedMember = updatedMembers.find(
+        (member) => member.email.toLowerCase() === normalizedEmail
+      );
       await this.recordEvent({
         action: 'member_invited',
         entityType: 'member',
-        entityId: email,
-        entityName: email,
+        entityId: invitedMember?.membershipId ?? email.trim().slice(0, 64),
+        entityName: email.trim(),
         detail: role
       });
+    });
+  }
+
+  async resendInvite(member: WorkspaceMember): Promise<boolean> {
+    const workspace = this.workspace;
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      if (!this.canManageMembers) {
+        throw new Error(t('error.cannotInvite'));
+      }
+      if (member.role === 'owner') {
+        throw new Error(t('error.cannotChangeRoles'));
+      }
+      const infra = this.requireInfrastructure();
+      await infra.team.resendInvite(
+        workspace,
+        member.membershipId,
+        member.email,
+        member.role,
+        `${window.location.origin}/accept-invite`
+      );
+      const updatedMembers = await infra.team.listMembers(workspace);
+      if (this.workspace?.id === workspace.id) {
+        this.members = updatedMembers;
+      }
     });
   }
 
   async updateMemberRole(
     membershipId: string,
     role: Exclude<WorkspaceRole, 'owner'>
-  ): Promise<void> {
-    if (this.workspace === null) return;
-    if (!this.canManageMembers) {
-      throw new Error(t('error.cannotChangeRoles'));
-    }
-    await this.withBusy(async () => {
-      const infra = this.requireInfrastructure();
+  ): Promise<boolean> {
+    const workspace = this.workspace;
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      if (!this.canManageMembers) {
+        throw new Error(t('error.cannotChangeRoles'));
+      }
       const member = this.members.find((item) => item.membershipId === membershipId);
-      await infra.team.updateRole(this.workspace!, membershipId, role);
-      await this.grantLearnerAccess(role);
-      this.members = await infra.team.listMembers(this.workspace!);
+      if (member?.role === 'owner') {
+        throw new Error(t('error.cannotChangeRoles'));
+      }
+      const infra = this.requireInfrastructure();
+      await infra.team.updateRole(workspace, membershipId, role);
+      const updatedMembers = await infra.team.listMembers(workspace);
+      if (this.workspace?.id === workspace.id) {
+        this.members = updatedMembers;
+      }
       if (member !== undefined) {
         await this.recordEvent({
           action: 'role_changed',
           entityType: 'member',
-          entityId: member.userId,
+          entityId: member.userId || member.membershipId,
           entityName: member.name || member.email,
           detail: role
         });
@@ -454,49 +514,43 @@ export class AppStore {
     });
   }
 
-  /**
-   * Rows created before the learner role existed lack learner update rights on
-   * weekly entries and logs; rewrite them once when a learner is added.
-   */
-  private async grantLearnerAccess(role: WorkspaceRole): Promise<void> {
+  async removeMember(membershipId: string): Promise<boolean> {
     const workspace = this.workspace;
-    if (role !== 'learner' || workspace === null) return;
-    if (workspace.ownerId !== this.user?.id) return;
-    await this.requireInfrastructure().workspaces.migratePermissions(workspace);
-  }
-
-  async removeMember(membershipId: string): Promise<void> {
-    if (this.workspace === null) return;
-    if (!this.canManageMembers) {
-      throw new Error(t('error.cannotRemove'));
-    }
-    const member = this.members.find((item) => item.membershipId === membershipId);
-    await this.withBusy(async () => {
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      if (!this.canManageMembers) {
+        throw new Error(t('error.cannotRemove'));
+      }
+      const member = this.members.find((item) => item.membershipId === membershipId);
+      if (member?.role === 'owner') {
+        throw new Error(t('error.cannotRemove'));
+      }
       const infra = this.requireInfrastructure();
-      await infra.team.removeMember(this.workspace!, membershipId);
-      this.members = await infra.team.listMembers(this.workspace!);
+      await infra.team.removeMember(workspace, membershipId);
+      const updatedMembers = await infra.team.listMembers(workspace);
+      if (this.workspace?.id === workspace.id) {
+        this.members = updatedMembers;
+      }
       if (member !== undefined) {
         await this.recordEvent({
           action: 'member_removed',
           entityType: 'member',
-          entityId: member.userId,
+          entityId: member.userId || member.membershipId,
           entityName: member.name || member.email
         });
       }
     });
   }
 
-  async deleteWorkspace(): Promise<void> {
-    if (this.workspace === null) return;
-    if (!this.canDelete) {
-      throw new Error(t('error.ownerDelete'));
-    }
-    await this.withBusy(async () => {
+  async deleteWorkspace(): Promise<boolean> {
+    const workspace = this.workspace;
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      if (workspace.ownerId !== this.user?.id) {
+        throw new Error(t('error.ownerDelete'));
+      }
       const infra = this.requireInfrastructure();
-      const workspace = this.workspace!;
-      await infra.team.ensureTeam(workspace);
       await infra.workspaces.deleteWorkspace(workspace);
-      await infra.team.deleteTeam(workspace);
       this.workspace = null;
       this.members = [];
       this.clearWorkspaceData();
@@ -504,31 +558,41 @@ export class AppStore {
     });
   }
 
-  async transferOwnership(targetUserId: string): Promise<void> {
-    if (this.workspace === null || this.user === null) return;
-    await this.withBusy(async () => {
-      const infra = this.requireInfrastructure();
-      const currentMember = this.members.find(
-        (member) => member.userId === this.user?.id
-      );
+  async transferOwnership(targetUserId: string): Promise<boolean> {
+    const workspace = this.workspace;
+    const user = this.user;
+    if (workspace === null || user === null) return false;
+    return this.withBusy(async () => {
+      if (workspace.ownerId !== user.id) {
+        throw new Error(t('error.ownerSettings'));
+      }
       const targetMember = this.members.find((member) => member.userId === targetUserId);
-      if (currentMember === undefined || targetMember === undefined) {
+      if (targetMember === undefined) {
         throw new Error(t('error.loadMembers'));
       }
-      await infra.team.transferOwnership(
-        this.workspace!,
-        currentMember.membershipId,
-        targetMember.membershipId
-      );
+      if (targetMember.invited) {
+        throw new Error(
+          localizedError(
+            'Yeni sahip bu çalışma alanına katılmış bir üye olmalıdır.',
+            'New owner must be a confirmed member of this workspace.'
+          )
+        );
+      }
+      const infra = this.requireInfrastructure();
       const saved = await infra.workspaces.transferOwnership(
-        this.workspace!,
-        targetMember.userId as typeof this.workspace.ownerId
+        workspace,
+        asUserId(targetMember.userId)
       );
-      this.workspace = saved;
+      if (this.workspace?.id === saved.id) {
+        this.workspace = saved;
+      }
       this.workspaces = this.workspaces.map((item) =>
         item.id === saved.id ? saved : item
       );
-      this.members = await infra.team.listMembers(saved);
+      const updatedMembers = await infra.team.listMembers(saved);
+      if (this.workspace?.id === saved.id) {
+        this.members = updatedMembers;
+      }
       await this.recordEvent({
         action: 'role_changed',
         entityType: 'member',
@@ -544,8 +608,8 @@ export class AppStore {
     membershipId: string;
     userId: string;
     secret: string;
-  }): Promise<void> {
-    await this.withBusy(async () => {
+  }): Promise<boolean> {
+    return this.withBusy(async () => {
       await this.requireInfrastructure().team.acceptInvitation(input);
       await this.loadWorkspaces();
     });
@@ -562,12 +626,17 @@ export class AppStore {
     await this.withBusy(() => this.loadWeek(++this.loadToken));
   }
 
-  async addTaskToCurrentWeek(taskId: string): Promise<void> {
+  async addTaskToCurrentWeek(taskId: string): Promise<boolean> {
     const workspaceId = this.workspace?.id;
-    if (workspaceId === undefined) return;
+    if (workspaceId === undefined) return false;
+    const infra = this.infrastructure;
+    if (infra === null) {
+      this.error = t('error.notConfigured');
+      return false;
+    }
     const id = asTaskId(taskId);
     const weekStart = this.weekStart;
-    const tempId = asWeeklyPoolEntryId(`optimistic-${++this.optimisticSeq}`);
+    const tempId = asWeeklyPoolEntryId(infra.ids.next());
     const temp: WeeklyPoolEntry = {
       id: tempId,
       workspaceId,
@@ -577,24 +646,28 @@ export class AppStore {
       completedDate: null,
       createdAt: new Date().toISOString()
     };
-    this.weekEntries = [...this.weekEntries, temp];
+    this.replaceEntry(temp);
     this.recomputeDerived();
 
-    await this.queueWrite(`task-week:${taskId}`, () =>
+    return this.queueWrite(`task-week:${taskId}`, () =>
       this.withBusy(
         async () => {
-          const infra = this.requireInfrastructure();
+          const activeInfra = this.requireInfrastructure();
           const saved = await addTaskToWeek(
             {
-              weeklyPool: infra.weeklyPool,
-              tasks: infra.tasks,
-              activityLogs: infra.activityLogs,
-              clock: infra.clock,
-              ids: infra.ids
+              weeklyPool: activeInfra.weeklyPool,
+              tasks: activeInfra.tasks,
+              activityLogs: activeInfra.activityLogs,
+              clock: activeInfra.clock,
+              ids: activeInfra.ids
             },
             { workspaceId, taskId: id, weekStart }
           );
+          if (this.workspace?.id !== workspaceId) return;
           this.weekEntries = this.weekEntries.map((entry) =>
+            entry.id === tempId ? saved : entry
+          );
+          this.allEntries = this.allEntries.map((entry) =>
             entry.id === tempId ? saved : entry
           );
           this.recomputeDerived();
@@ -604,7 +677,8 @@ export class AppStore {
           }
         },
         () => {
-          this.weekEntries = this.weekEntries.filter((entry) => entry.id !== tempId);
+          if (this.workspace?.id !== workspaceId) return;
+          this.removeEntryLocal(tempId);
           this.recomputeDerived();
           this.scheduleRefresh();
         }
@@ -612,20 +686,19 @@ export class AppStore {
     );
   }
 
-  async removeEntry(entryId: string): Promise<void> {
+  async removeEntry(entryId: string): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
     const id = asWeeklyPoolEntryId(entryId);
-    const previous = this.weekEntries;
-    const removed = previous.find((entry) => entry.id === id);
-    if (removed === undefined) return;
-    this.weekEntries = previous.filter((entry) => entry.id !== id);
+    const removed = this.weekEntries.find((entry) => entry.id === id);
+    if (removed === undefined) return false;
+    this.removeEntryLocal(id);
     this.recomputeDerived();
 
-    await this.queueWrite(`entry:${entryId}`, () =>
+    return this.queueWrite(`entry:${entryId}`, () =>
       this.withBusy(
         async () => {
           const infra = this.requireInfrastructure();
-          const workspaceId = this.workspace?.id;
-          if (workspaceId === undefined) return;
           const result = await removeWeeklyPoolEntry(
             {
               weeklyPool: infra.weeklyPool,
@@ -636,6 +709,7 @@ export class AppStore {
             },
             { workspaceId, entryId: id }
           );
+          if (this.workspace?.id !== workspaceId) return;
           this.activityLogs = this.activityLogs.filter((log) => log.entryId !== id);
           if (result.task !== null) {
             this.tasks = this.upsert(this.tasks, result.task);
@@ -644,7 +718,8 @@ export class AppStore {
           this.recomputeDerived();
         },
         () => {
-          this.weekEntries = previous;
+          if (this.workspace?.id !== workspaceId) return;
+          this.replaceEntry(removed);
           this.recomputeDerived();
           this.scheduleRefresh();
         }
@@ -652,9 +727,14 @@ export class AppStore {
     );
   }
 
-  async completeTask(taskId: string): Promise<void> {
+  async completeTask(taskId: string): Promise<boolean> {
     const workspaceId = this.workspace?.id;
-    if (workspaceId === undefined) return;
+    if (workspaceId === undefined) return false;
+    const rawInfra = this.infrastructure;
+    if (rawInfra === null) {
+      this.error = t('error.notConfigured');
+      return false;
+    }
     const id = asTaskId(taskId);
     const weekStart = this.weekStart;
     const today = this.today;
@@ -662,19 +742,18 @@ export class AppStore {
       (item) =>
         item.taskId === id && item.weekStart === weekStart && item.completedDate === null
     );
-    if (entry === undefined) return;
-    const logsBefore = this.activityLogs;
-    const weekEntriesBefore = this.weekEntries;
-    const tasksBefore = this.tasks;
-    const now = new Date().toISOString();
-    const tempId = asActivityLogId(`optimistic-${++this.optimisticSeq}`);
+    if (entry === undefined) return false;
+    const prevEntry: WeeklyPoolEntry = { ...entry };
     const task = this.tasks.find((item) => item.id === id);
+    const prevTask: Task | undefined = task === undefined ? undefined : { ...task };
+    const now = new Date().toISOString();
+    const tempLogId = asActivityLogId(rawInfra.ids.next());
     const topic = task === undefined ? undefined : this.topicForTask(task);
     const category = this.categoryForTopic(topic);
     this.activityLogs = [
-      ...logsBefore,
+      ...this.activityLogs,
       {
-        id: tempId,
+        id: tempLogId,
         workspaceId,
         taskId: id,
         entryId: entry.id,
@@ -698,7 +777,7 @@ export class AppStore {
     }
     this.recomputeDerived();
 
-    await this.queueWrite(`entry:${entry.id}`, () =>
+    return this.queueWrite(`entry:${entry.id}`, () =>
       this.withBusy(
         async () => {
           const infra = this.requireInfrastructure();
@@ -714,16 +793,20 @@ export class AppStore {
             },
             { workspaceId, taskId: id, weekStart, completedDate: today, entryId: entry.id }
           );
-          this.activityLogs = this.activityLogs.map((item) =>
-            item.id === tempId ? log : item
-          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.activityLogs = this.activityLogs.some((item) => item.id === tempLogId)
+            ? this.activityLogs.map((item) => (item.id === tempLogId ? log : item))
+            : [...this.activityLogs, log];
           this.recomputeDerived();
           await this.recordCompletionEvent(log, 'completed');
         },
         () => {
-          this.activityLogs = logsBefore;
-          this.weekEntries = weekEntriesBefore;
-          this.tasks = tasksBefore;
+          if (this.workspace?.id !== workspaceId) return;
+          this.activityLogs = this.activityLogs.filter((item) => item.id !== tempLogId);
+          this.replaceEntry(prevEntry);
+          if (prevTask !== undefined) {
+            this.tasks = this.upsert(this.tasks, prevTask);
+          }
           this.recomputeDerived();
           this.scheduleRefresh();
         }
@@ -739,6 +822,19 @@ export class AppStore {
     ];
   }
 
+  private entriesGroupedByWeek(): Map<WeekStart, WeeklyPoolEntry[]> {
+    const byWeek = new Map<WeekStart, WeeklyPoolEntry[]>();
+    for (const entry of this.mergedEntries()) {
+      const bucket = byWeek.get(entry.weekStart);
+      if (bucket === undefined) {
+        byWeek.set(entry.weekStart, [entry]);
+      } else {
+        bucket.push(entry);
+      }
+    }
+    return byWeek;
+  }
+
   private firstDoneDates(): Map<string, IsoDate> {
     const dates = new Map<string, IsoDate>();
     for (const log of this.activityLogs) {
@@ -750,8 +846,8 @@ export class AppStore {
   }
 
   /** Day outcomes from `weeks` weeks ago up to today, oldest first. */
-  dayResults(weeks = 26): DayResult[] {
-    const entries = this.mergedEntries();
+  dayResults(weeks = HISTORY_WEEKS): DayResult[] {
+    const entriesByWeek = this.entriesGroupedByWeek();
     const firstDone = this.firstDoneDates();
     const taskWeight = new Map(this.tasks.map((task) => [task.id, task.taskWeight]));
     const daily = normalizeDailyTargetPercent(this.workspace?.dailyTargetPercent);
@@ -760,7 +856,7 @@ export class AppStore {
     for (let index = 1; index < weeks; index += 1) week = previousWeekStart(week);
     const results: DayResult[] = [];
     for (; week <= thisWeek; week = nextWeekStart(week)) {
-      const weekEntries = entries.filter((entry) => entry.weekStart === week);
+      const weekEntries = entriesByWeek.get(week) ?? [];
       results.push(
         ...weekDayResults({
           weekStart: week,
@@ -825,7 +921,7 @@ export class AppStore {
   }
 
   weekSummary(weekStart: WeekStart): WeekCloseSummary {
-    const entries = this.mergedEntries().filter((entry) => entry.weekStart === weekStart);
+    const entries = this.entriesGroupedByWeek().get(weekStart) ?? [];
     const taskById = new Map(this.tasks.map((task) => [task.id, task]));
     const items = entries.flatMap((entry) => {
       const task = taskById.get(entry.taskId);
@@ -860,15 +956,16 @@ export class AppStore {
   }
 
   dismissWeekClose(weekStart: WeekStart): void {
-    this.dismissedWeekCloses = [...this.dismissedWeekCloses, weekStart].slice(-12);
-    writeDismissedWeekCloses(this.dismissedWeekCloses);
+    const unique = new Set([...this.dismissedWeekCloses, weekStart]);
+    this.dismissedWeekCloses = [...unique].slice(-12);
+    writeDismissedWeekCloses(this.user?.id, this.workspace?.id, this.dismissedWeekCloses);
   }
 
   /** Moves the open entries of `fromWeekStart` into the following (or current) week. */
-  async closeWeek(fromWeekStart: WeekStart): Promise<void> {
+  async closeWeek(fromWeekStart: WeekStart): Promise<boolean> {
     const thisWeek = startOfWeek(this.today);
     const toWeekStart = fromWeekStart < thisWeek ? thisWeek : nextWeekStart(fromWeekStart);
-    await this.persist(async (infra, workspaceId) => {
+    const ok = await this.persist(async (infra, workspaceId) => {
       await rolloverWeek(
         {
           weeklyPool: infra.weeklyPool,
@@ -880,8 +977,10 @@ export class AppStore {
         { workspaceId, fromWeekStart, toWeekStart }
       );
     });
+    if (!ok) return false;
     this.dismissWeekClose(fromWeekStart);
     await this.refresh();
+    return true;
   }
 
   /** Latest completion log of a weekly entry, if any. */
@@ -895,8 +994,9 @@ export class AppStore {
   }
 
   /** Sets the note of the entry's latest completion; runs after a pending completion. */
-  async setEntryNote(entryId: string, note: string): Promise<void> {
-    await this.queueWrite(`entry:${entryId}`, () =>
+  async setEntryNote(entryId: string, note: string): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    return this.queueWrite(`entry:${entryId}`, () =>
       this.withBusy(async () => {
         const log = this.latestEntryLog(entryId);
         if (log === undefined) return;
@@ -904,6 +1004,7 @@ export class AppStore {
           { activityLogs: this.requireInfrastructure().activityLogs },
           { log, note }
         );
+        if (workspaceId !== undefined && this.workspace?.id !== workspaceId) return;
         this.activityLogs = this.activityLogs.map((item) => (item.id === saved.id ? saved : item));
         this.recomputeDerived();
       })
@@ -914,12 +1015,12 @@ export class AppStore {
     return this.activityLogs.filter((log) => log.entryId === entryId).length;
   }
 
-  async addEntryRepeat(entryId: string): Promise<void> {
+  async addEntryRepeat(entryId: string): Promise<boolean> {
     const id = asWeeklyPoolEntryId(entryId);
     const entry = this.weekEntries.find((item) => item.id === id);
-    if (entry === undefined || entry.status !== 'done') return;
+    if (entry === undefined || entry.status !== 'done') return false;
 
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       const log = await repeatTaskCompletion(
         {
           tasks: infra.tasks,
@@ -932,21 +1033,23 @@ export class AppStore {
         },
         { workspaceId, entryId: id }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.activityLogs = [...this.activityLogs, log];
       this.recomputeDerived();
       await this.recordCompletionEvent(log, 'completed');
     });
   }
 
-  async removeEntryRepeat(entryId: string): Promise<void> {
+  async removeEntryRepeat(entryId: string): Promise<boolean> {
     const id = asWeeklyPoolEntryId(entryId);
-    if (this.entryCompletionCount(entryId) <= 1) return;
+    if (this.entryCompletionCount(entryId) <= 1) return false;
 
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       const removed = await removeRepeatedCompletion(
         { weeklyPool: infra.weeklyPool, activityLogs: infra.activityLogs },
         { workspaceId, entryId: id }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.activityLogs = this.activityLogs.filter((log) => log.id !== removed.id);
       this.recomputeDerived();
     });
@@ -956,44 +1059,52 @@ export class AppStore {
     taskId: string,
     status: TaskStatus,
     doneDate: string | null = null
-  ): Promise<void> {
+  ): Promise<boolean> {
     const id = asTaskId(taskId);
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       const saved = await setTaskStatusUseCase(
         { tasks: infra.tasks, clock: infra.clock },
         { workspaceId, taskId: id, status, doneDate }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.tasks = this.upsert(this.tasks, saved);
       this.recomputeDerived();
     });
   }
 
-  async setEntryStatus(entryId: string, status: TaskStatus): Promise<void> {
+  async setEntryStatus(entryId: string, status: TaskStatus): Promise<boolean> {
     const workspaceId = this.workspace?.id;
-    if (workspaceId === undefined) return;
+    if (workspaceId === undefined) return false;
+    const rawInfra = this.infrastructure;
+    if (rawInfra === null) {
+      this.error = t('error.notConfigured');
+      return false;
+    }
     const id = asWeeklyPoolEntryId(entryId);
     const entry = this.weekEntries.find((item) => item.id === id);
-    if (entry === undefined) return;
-    if (entry.status === status && (status !== 'done' || entry.completedDate !== null)) return;
-    const weekEntriesBefore = this.weekEntries;
-    const logsBefore = this.activityLogs;
-    const tasksBefore = this.tasks;
-    const today = this.today;
+    if (entry === undefined) return false;
+    if (entry.status === status && (status !== 'done' || entry.completedDate !== null)) {
+      return true;
+    }
+    const prevEntry: WeeklyPoolEntry = { ...entry };
     const task = this.tasks.find((item) => item.id === entry.taskId);
+    const prevTask: Task | undefined = task === undefined ? undefined : { ...task };
+    const removedLogs = this.activityLogs.filter((log) => log.entryId === entry.id);
+    const removedLog = removedLogs[0];
+    const today = this.today;
     const topic = task === undefined ? undefined : this.topicForTask(task);
     const category = this.categoryForTopic(topic);
-    const tempId = asActivityLogId(`optimistic-${++this.optimisticSeq}`);
-    const removedLog = logsBefore.find((log) => log.entryId === entry.id);
+    const tempLogId = status === 'done' ? asActivityLogId(rawInfra.ids.next()) : null;
     this.replaceEntry({
       ...entry,
       status,
       completedDate: status === 'done' ? (entry.completedDate ?? today) : null
     });
-    if (status === 'done') {
+    if (status === 'done' && tempLogId !== null) {
       this.activityLogs = [
-        ...logsBefore.filter((log) => log.entryId !== entry.id),
+        ...this.activityLogs.filter((log) => log.entryId !== entry.id),
         {
-          id: tempId,
+          id: tempLogId,
           workspaceId,
           taskId: entry.taskId,
           entryId: entry.id,
@@ -1006,11 +1117,11 @@ export class AppStore {
         }
       ];
     } else {
-      this.activityLogs = logsBefore.filter((log) => log.entryId !== entry.id);
+      this.activityLogs = this.activityLogs.filter((log) => log.entryId !== entry.id);
     }
     this.recomputeDerived();
 
-    await this.queueWrite(`entry:${entryId}`, () =>
+    return this.queueWrite(`entry:${entryId}`, () =>
       this.withBusy(
         async () => {
           const infra = this.requireInfrastructure();
@@ -1026,17 +1137,23 @@ export class AppStore {
             },
             { workspaceId, entryId: id, status, completedDate: today }
           );
+          if (this.workspace?.id !== workspaceId) return;
           this.replaceEntry(result.entry);
           if (result.task !== null) {
             this.tasks = this.upsert(this.tasks, result.task);
           }
           if (result.log !== null) {
             this.activityLogs = this.activityLogs
-              .filter((log) => log.entryId !== entry.id)
+              .filter((log) => log.entryId !== entry.id && log.id !== tempLogId)
               .concat(result.log);
             await this.recordCompletionEvent(result.log, 'completed');
-          } else if (removedLog !== undefined) {
-            await this.recordCompletionEvent(removedLog, 'uncompleted');
+          } else {
+            this.activityLogs = this.activityLogs.filter(
+              (log) => log.entryId !== entry.id && log.id !== tempLogId
+            );
+            if (removedLog !== undefined) {
+              await this.recordCompletionEvent(removedLog, 'uncompleted');
+            }
           }
           this.recomputeDerived();
           if (result.task !== null) {
@@ -1044,9 +1161,20 @@ export class AppStore {
           }
         },
         () => {
-          this.weekEntries = weekEntriesBefore;
-          this.activityLogs = logsBefore;
-          this.tasks = tasksBefore;
+          if (this.workspace?.id !== workspaceId) return;
+          this.replaceEntry(prevEntry);
+          const withoutTemp =
+            tempLogId === null
+              ? this.activityLogs
+              : this.activityLogs.filter((log) => log.id !== tempLogId);
+          const existingIds = new Set(withoutTemp.map((log) => log.id));
+          this.activityLogs = [
+            ...withoutTemp,
+            ...removedLogs.filter((log) => !existingIds.has(log.id))
+          ];
+          if (prevTask !== undefined) {
+            this.tasks = this.upsert(this.tasks, prevTask);
+          }
           this.recomputeDerived();
           this.scheduleRefresh();
         }
@@ -1060,8 +1188,8 @@ export class AppStore {
     importanceWeight: WeightGrade,
     icon: string | null = null,
     color: CategoryColor | null = null
-  ): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  ): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const category = await createCategory(
         {
           categories: infra.categories,
@@ -1072,6 +1200,7 @@ export class AppStore {
         },
         { workspaceId, parentId, name, icon, color, importanceWeight }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.categories = this.upsert(this.categories, category);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1088,8 +1217,8 @@ export class AppStore {
   async setCategoryStatusOverride(
     categoryId: string,
     statusOverride: CategoryStatus | null
-  ): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  ): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const category = await updateCategory(
         {
           categories: infra.categories,
@@ -1104,6 +1233,7 @@ export class AppStore {
           statusOverride
         }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.categories = this.upsert(this.categories, category);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1116,20 +1246,20 @@ export class AppStore {
     });
   }
 
-  async addCategoryToCurrentWeek(categoryId: string): Promise<void> {
+  async addCategoryToCurrentWeek(categoryId: string): Promise<boolean> {
     const category = this.categories.find((item) => item.id === asCategoryId(categoryId));
-    if (category === undefined) return;
-    await this.addTasksToCurrentWeek(this.tasksInCategory(category.id), {
+    if (category === undefined) return false;
+    return this.addTasksToCurrentWeek(this.tasksInCategory(category.id), {
       entityType: 'category',
       entityId: category.id,
       entityName: category.name
     });
   }
 
-  async addTopicToCurrentWeek(topicId: string): Promise<void> {
+  async addTopicToCurrentWeek(topicId: string): Promise<boolean> {
     const topic = this.topics.find((item) => item.id === asTopicId(topicId));
-    if (topic === undefined) return;
-    await this.addTasksToCurrentWeek(this.tasksForTopic(topic.id), {
+    if (topic === undefined) return false;
+    return this.addTasksToCurrentWeek(this.tasksForTopic(topic.id), {
       entityType: 'topic',
       entityId: topic.id,
       entityName: topic.name
@@ -1148,8 +1278,8 @@ export class AppStore {
   private async addTasksToCurrentWeek(
     tasks: readonly Task[],
     source: { entityType: 'category' | 'topic'; entityId: string; entityName: string }
-  ): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  ): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const weekStart = this.weekStart;
       const scheduled = new Set(
         this.weekEntries
@@ -1171,7 +1301,8 @@ export class AppStore {
           )
         );
       }
-      this.weekEntries = [...this.weekEntries, ...created];
+      if (this.workspace?.id !== workspaceId) return;
+      for (const entry of created) this.replaceEntry(entry);
       this.recomputeDerived();
       if (created.length > 0) {
         await this.recordEvent({
@@ -1183,18 +1314,18 @@ export class AppStore {
     });
   }
 
-  async importCategoryTree(input: ImportCategory): Promise<void> {
+  async importCategoryTree(input: ImportCategory): Promise<boolean> {
     const workspaceId = this.workspace?.id;
-    if (workspaceId === undefined) return;
+    if (workspaceId === undefined) return false;
 
-    await this.withBusy(async () => {
+    return this.withBusy(async () => {
       await this.requireInfrastructure().writer.importTree(workspaceId, input);
       await this.reload(++this.loadToken);
     });
   }
 
-  async addTopic(categoryId: Category['id'], name: string): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  async addTopic(categoryId: Category['id'], name: string): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const topic = await createTopic(
         {
           categories: infra.categories,
@@ -1205,6 +1336,7 @@ export class AppStore {
         },
         { workspaceId, categoryId, name }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.topics = this.upsert(this.topics, topic);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1244,6 +1376,7 @@ export class AppStore {
           { workspaceId, taskId: task.id, status, doneDate }
         );
       }
+      if (this.workspace?.id !== workspaceId) return;
       this.tasks = this.upsert(this.tasks, task);
       createdId = task.id;
       this.recomputeDerived();
@@ -1252,7 +1385,7 @@ export class AppStore {
     return createdId;
   }
 
-  async removeCategory(categoryId: string): Promise<void> {
+  async removeCategory(categoryId: string): Promise<boolean> {
     const categoryName =
       this.categories.find((category) => category.id === categoryId)?.name ?? 'Category';
     const categoryIds = categoryDescendantIds(this.categories, asCategoryId(categoryId));
@@ -1267,21 +1400,29 @@ export class AppStore {
         .map((task) => task.id)
     );
 
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       await deleteCategorySubtree(
         {
           categories: infra.categories,
           topics: infra.topics,
           tasks: infra.tasks,
           weeklyPool: infra.weeklyPool,
-          activityLogs: infra.activityLogs
+          activityLogs: infra.activityLogs,
+          milestones: infra.milestones
         },
         { workspaceId, categoryId: asCategoryId(categoryId) }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.categories = this.categories.filter((category) => !categoryIds.has(category.id));
       this.topics = this.topics.filter((topic) => !topicIds.has(topic.id));
       this.tasks = this.tasks.filter((task) => !taskIds.has(task.id));
+      this.milestones = this.milestones.filter((milestone) =>
+        milestone.scope.kind === 'category'
+          ? !categoryIds.has(milestone.scope.categoryId)
+          : !topicIds.has(milestone.scope.topicId)
+      );
       this.weekEntries = this.weekEntries.filter((entry) => !taskIds.has(entry.taskId));
+      this.allEntries = this.allEntries.filter((entry) => !taskIds.has(entry.taskId));
       this.activityLogs = this.activityLogs.filter((log) => !taskIds.has(log.taskId));
       this.recomputeDerived();
       await this.recordEvent({
@@ -1293,13 +1434,16 @@ export class AppStore {
     });
   }
 
-  async removeTopic(topicId: string): Promise<void> {
-    if (this.tasks.some((task) => task.topicId === topicId)) {
-      throw new Error(t('error.topicHasTasks'));
-    }
+  async removeTopic(topicId: string): Promise<boolean> {
     const topic = this.topics.find((item) => item.id === topicId);
-    await this.persist(async (infra, workspaceId) => {
-      await infra.topics.delete(workspaceId, asTopicId(topicId));
+    return this.persist(async (infra, workspaceId) => {
+      const id = asTopicId(topicId);
+      const serverTasks = await infra.tasks.listByTopic(workspaceId, id);
+      if (serverTasks.length > 0 || this.tasks.some((task) => task.topicId === topicId)) {
+        throw new Error(t('error.topicHasTasks'));
+      }
+      await infra.topics.delete(workspaceId, id);
+      if (this.workspace?.id !== workspaceId) return;
       this.topics = this.topics.filter((item) => item.id !== topicId);
       this.recomputeDerived();
       if (topic !== undefined) {
@@ -1315,9 +1459,9 @@ export class AppStore {
     });
   }
 
-  async removeTask(taskId: string): Promise<void> {
+  async removeTask(taskId: string): Promise<boolean> {
     const task = this.tasks.find((item) => item.id === taskId);
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       await deleteTaskUseCase(
         {
           categories: infra.categories,
@@ -1328,8 +1472,10 @@ export class AppStore {
         },
         { workspaceId, taskId: asTaskId(taskId) }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.tasks = this.tasks.filter((item) => item.id !== taskId);
       this.weekEntries = this.weekEntries.filter((entry) => entry.taskId !== taskId);
+      this.allEntries = this.allEntries.filter((entry) => entry.taskId !== taskId);
       this.activityLogs = this.activityLogs.filter((log) => log.taskId !== taskId);
       this.recomputeDerived();
       if (task !== undefined) await this.recordTaskEvent(task, 'deleted');
@@ -1342,8 +1488,8 @@ export class AppStore {
     importanceWeight: WeightGrade,
     icon: string | null = null,
     color?: CategoryColor | null
-  ): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  ): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const category = await updateCategory(
         {
           categories: infra.categories,
@@ -1354,6 +1500,7 @@ export class AppStore {
         },
         { workspaceId, categoryId: asCategoryId(categoryId), name, icon, color, importanceWeight }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.categories = this.upsert(this.categories, category);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1365,8 +1512,8 @@ export class AppStore {
     });
   }
 
-  async updateTopic(topicId: string, name: string): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  async updateTopic(topicId: string, name: string): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const topic = await updateTopic(
         {
           categories: infra.categories,
@@ -1377,6 +1524,7 @@ export class AppStore {
         },
         { workspaceId, topicId: asTopicId(topicId), name }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.topics = this.upsert(this.topics, topic);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1395,8 +1543,8 @@ export class AppStore {
     icon: string | null = null,
     status: TaskStatus = 'todo',
     doneDate: string | null = null
-  ): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  ): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const id = asTaskId(taskId);
       let task = await updateTask(
         {
@@ -1412,6 +1560,7 @@ export class AppStore {
         { tasks: infra.tasks, clock: infra.clock },
         { workspaceId, taskId: id, status, doneDate }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.tasks = this.upsert(this.tasks, task);
       this.recomputeDerived();
       await this.recordTaskEvent(task, 'updated');
@@ -1423,8 +1572,8 @@ export class AppStore {
     scope: Milestone['scope'];
     targetPercentage: number;
     dueDate: IsoDate;
-  }): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  }): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const milestone = await createMilestone(
         {
           milestones: infra.milestones,
@@ -1435,6 +1584,7 @@ export class AppStore {
         },
         { workspaceId, ...input }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.milestones = this.upsert(this.milestones, milestone);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1451,8 +1601,8 @@ export class AppStore {
     title: string;
     targetPercentage: number;
     dueDate: IsoDate;
-  }): Promise<void> {
-    await this.persist(async (infra, workspaceId) => {
+  }): Promise<boolean> {
+    return this.persist(async (infra, workspaceId) => {
       const milestone = await updateMilestone(
         {
           milestones: infra.milestones,
@@ -1469,6 +1619,7 @@ export class AppStore {
           dueDate: input.dueDate
         }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.milestones = this.upsert(this.milestones, milestone);
       this.recomputeDerived();
       await this.recordEvent({
@@ -1480,9 +1631,9 @@ export class AppStore {
     });
   }
 
-  async removeMilestone(milestoneId: string): Promise<void> {
+  async removeMilestone(milestoneId: string): Promise<boolean> {
     const milestone = this.milestones.find((item) => item.id === milestoneId);
-    await this.persist(async (infra, workspaceId) => {
+    return this.persist(async (infra, workspaceId) => {
       await deleteMilestone(
         {
           milestones: infra.milestones,
@@ -1493,6 +1644,7 @@ export class AppStore {
         },
         { workspaceId, milestoneId: asMilestoneId(milestoneId) }
       );
+      if (this.workspace?.id !== workspaceId) return;
       this.milestones = this.milestones.filter((item) => item.id !== milestoneId);
       this.recomputeDerived();
       if (milestone !== undefined) {
@@ -1575,9 +1727,15 @@ export class AppStore {
         detail: input.detail ?? null,
         createdAt: infra.clock.now().toISOString()
       });
-      this.activityEvents = [event, ...this.activityEvents];
+      if (this.workspace?.id === workspaceId) {
+        this.activityEvents = [event, ...this.activityEvents].slice(0, RECENT_EVENTS_LIMIT);
+      }
     } catch (error) {
-      if (isNotFoundError(error)) this.eventsAvailable = false;
+      if (isNotFoundError(error)) {
+        this.eventsAvailable = false;
+      } else {
+        console.warn('Failed to record activity event:', error);
+      }
     }
   }
 
@@ -1640,7 +1798,10 @@ export class AppStore {
     workspaceId: Workspace['id']
   ): Promise<readonly ActivityEvent[]> {
     try {
-      const events = await this.requireInfrastructure().activityEvents.listByWorkspace(workspaceId);
+      const events = await this.requireInfrastructure().activityEvents.listRecent(
+        workspaceId,
+        RECENT_EVENTS_LIMIT
+      );
       this.eventsAvailable = true;
       return events;
     } catch (error) {
@@ -1675,9 +1836,9 @@ export class AppStore {
 
   private async loadWorkspaces(): Promise<void> {
     const infra = this.requireInfrastructure();
-    const user = this.requireUser();
     this.workspaces = await infra.workspaces.listAccessible();
     if (this.workspaces.length === 0) {
+      if (isAcceptInviteRoute()) return;
       await this.createWorkspace(t('shell.defaultWorkspace'));
       return;
     }
@@ -1685,7 +1846,10 @@ export class AppStore {
     const selected =
       this.workspaces.find((workspace) => workspace.id === stored) ?? this.workspaces[0];
     if (selected !== undefined) {
+      this.members = [];
+      this.clearWorkspaceData();
       this.workspace = selected;
+      this.dismissedWeekCloses = readDismissedWeekCloses(this.user?.id, selected.id);
       storeWorkspaceId(selected.id);
       await this.refresh();
     }
@@ -1696,19 +1860,27 @@ export class AppStore {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) return;
     this.today = toIsoDate(infra.clock.now());
+    const thisWeek = startOfWeek(this.today);
+    let cutoffWeek = thisWeek;
+    for (let index = 1; index < HISTORY_WEEKS; index += 1) {
+      cutoffWeek = previousWeekStart(cutoffWeek);
+    }
+    if (this.weekStart < cutoffWeek) cutoffWeek = this.weekStart;
+
     const [categories, topics, tasks, milestones, activityLogs, activityEvents, members, allEntries] =
       await Promise.all([
         infra.categories.listByWorkspace(workspaceId),
         infra.topics.listByWorkspace(workspaceId),
         infra.tasks.listByWorkspace(workspaceId),
         infra.milestones.listByWorkspace(workspaceId),
-        infra.activityLogs.listByWorkspace(workspaceId),
+        infra.activityLogs.listFromDate(workspaceId, cutoffWeek),
         this.loadActivityEvents(workspaceId),
         this.loadMembersForRole(),
-        infra.weeklyPool.listByWorkspace(workspaceId)
+        infra.weeklyPool.listFromWeek(workspaceId, cutoffWeek)
       ]);
-    if (token !== this.loadToken) return;
+    if (token !== this.loadToken || this.workspace?.id !== workspaceId) return;
 
+    this.loadedFromWeek = cutoffWeek;
     this.categories = categories;
     this.topics = topics;
     this.tasks = tasks;
@@ -1717,8 +1889,8 @@ export class AppStore {
     this.activityEvents = activityEvents;
     this.members = members;
     this.allEntries = allEntries;
+    this.applyWeekEntries(allEntries.filter((entry) => entry.weekStart === this.weekStart));
     this.startRealtime();
-    await this.loadWeek(token);
   }
 
   private async loadWeek(token: number): Promise<void> {
@@ -1726,8 +1898,30 @@ export class AppStore {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) return;
 
-    const entries = await infra.weeklyPool.listByWeek(workspaceId, this.weekStart);
-    if (token !== this.loadToken) return;
+    if (this.loadedFromWeek !== null && this.weekStart >= this.loadedFromWeek) {
+      this.applyWeekEntries(this.allEntries.filter((entry) => entry.weekStart === this.weekStart));
+      return;
+    }
+
+    const [entries, weekLogs] = await Promise.all([
+      infra.weeklyPool.listByWeek(workspaceId, this.weekStart),
+      infra.activityLogs.listByDateRange(workspaceId, this.weekStart, endOfWeek(this.weekStart))
+    ]);
+    if (token !== this.loadToken || this.workspace?.id !== workspaceId) return;
+
+    this.allEntries = [
+      ...this.allEntries.filter((entry) => entry.weekStart !== this.weekStart),
+      ...entries
+    ];
+    const logIds = new Set(this.activityLogs.map((log) => log.id));
+    const newLogs = weekLogs.filter((log) => !logIds.has(log.id));
+    if (newLogs.length > 0) {
+      this.activityLogs = [...this.activityLogs, ...newLogs];
+    }
+    this.applyWeekEntries(entries);
+  }
+
+  private applyWeekEntries(entries: readonly WeeklyPoolEntry[]): void {
     const end = endOfWeek(this.weekStart);
     const legacyLogs = this.activityLogs.filter(
       (log) =>
@@ -1765,30 +1959,32 @@ export class AppStore {
     );
   }
 
-  private queueWrite(key: string, run: () => Promise<void>): Promise<void> {
+  private queueWrite<T>(key: string, run: () => Promise<T>): Promise<T> {
     const previous = this.writeQueue.get(key) ?? Promise.resolve();
     const next = previous.then(run, run);
     this.writeQueue.set(key, next);
-    void next.then(
-      () => {
-        if (this.writeQueue.get(key) === next) this.writeQueue.delete(key);
-      },
-      () => {
-        if (this.writeQueue.get(key) === next) this.writeQueue.delete(key);
+    const cleanup = () => {
+      if (this.writeQueue.get(key) === next) {
+        this.writeQueue.delete(key);
+        if (this.writeQueue.size === 0 && this.pendingRealtimeRefresh) {
+          this.pendingRealtimeRefresh = false;
+          this.scheduleRefresh();
+        }
       }
-    );
+    };
+    void next.then(cleanup, cleanup);
     return next;
   }
 
   private async persist(
     operation: (infra: Infrastructure, workspaceId: Workspace['id']) => Promise<void>
-  ): Promise<void> {
+  ): Promise<boolean> {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) {
       this.error = t('error.selectWorkspace');
-      return;
+      return false;
     }
-    await this.queueWrite(`persist:${workspaceId}`, () =>
+    return this.queueWrite(`persist:${workspaceId}`, () =>
       this.withBusy(
         () => operation(this.requireInfrastructure(), workspaceId),
         () => this.scheduleRefresh()
@@ -1801,9 +1997,18 @@ export class AppStore {
     if (workspace === null || this.realtimeWorkspaceId === workspace.id) return;
     this.stopRealtime();
     this.realtimeUnsubscribe = this.requireInfrastructure().subscribeToWorkspaceRows(
-      () => this.scheduleRefresh()
+      (payload) => this.handleRealtime(payload)
     );
     this.realtimeWorkspaceId = workspace.id;
+  }
+
+  private handleRealtime(payload: RealtimeRowEvent): void {
+    if (payload.workspaceId !== this.workspace?.id) return;
+    if (this.writeQueue.size > 0) {
+      this.pendingRealtimeRefresh = true;
+      return;
+    }
+    this.scheduleRefresh();
   }
 
   private stopRealtime(): void {
@@ -1818,15 +2023,24 @@ export class AppStore {
       this.refreshTimer = null;
       if (this.workspace === null) return;
       const token = ++this.loadToken;
-      void this.reload(token).catch(() => {});
+      void this.reload(token).catch((error) => {
+        if (isUnauthorizedError(error)) {
+          this.handleUnauthorized();
+          return;
+        }
+        console.warn('Background refresh failed:', error);
+      });
     }, 600);
   }
 
   private replaceEntry(entry: WeeklyPoolEntry): void {
-    const exists = this.weekEntries.some((item) => item.id === entry.id);
-    this.weekEntries = exists
-      ? this.weekEntries.map((item) => (item.id === entry.id ? entry : item))
-      : [...this.weekEntries, entry];
+    this.weekEntries = this.upsert(this.weekEntries, entry);
+    this.allEntries = this.upsert(this.allEntries, entry);
+  }
+
+  private removeEntryLocal(entryId: WeeklyPoolEntry['id']): void {
+    this.weekEntries = this.weekEntries.filter((item) => item.id !== entryId);
+    this.allEntries = this.allEntries.filter((item) => item.id !== entryId);
   }
 
   private upsert<T extends { readonly id: string }>(
@@ -1841,24 +2055,67 @@ export class AppStore {
   private async withBusy(
     operation: () => Promise<void>,
     onError?: () => void
-  ): Promise<void> {
-    this.busy = true;
+  ): Promise<boolean> {
+    this.busyCount += 1;
     this.error = null;
     try {
       await operation();
+      return true;
     } catch (error) {
+      if (isUnauthorizedError(error)) {
+        this.handleUnauthorized();
+        this.error = messageFor(error);
+        return false;
+      }
       this.error = messageFor(error);
       onError?.();
+      return false;
     } finally {
-      this.busy = false;
+      this.busyCount = Math.max(0, this.busyCount - 1);
+    }
+  }
+
+  private handleUnauthorized(): void {
+    this.infrastructure?.auth.invalidateCache();
+    this.resetSessionState(false);
+  }
+
+  private resetSessionState(clearStorage: boolean): void {
+    this.user = null;
+    this.plan = null;
+    this.planError = null;
+    this.session = 'signed-out';
+    this.workspace = null;
+    this.workspaces = [];
+    this.members = [];
+    this.dismissedWeekCloses = [];
+    this.clearWorkspaceData();
+    if (clearStorage) {
+      clearStoredWorkspaceId();
+      clearAllDismissedWeekCloses();
     }
   }
 
   private requireInfrastructure(): Infrastructure {
     if (this.infrastructure === null) throw new Error(t('error.notConfigured'));
     if (this.workspaceRole === 'learner') {
-      // Learners record progress but cannot write task rows (enforced by row permissions).
-      return { ...this.infrastructure, tasks: readOnlyTasks(this.infrastructure.tasks) };
+      const infra = this.infrastructure;
+      const base = readOnlyTasks(infra.tasks);
+      return {
+        ...infra,
+        tasks: {
+          ...base,
+          async save(task: Task): Promise<Task> {
+            const row = await infra.writer.recordTaskProgress({
+              workspaceId: task.workspaceId,
+              taskId: task.id,
+              status: task.status,
+              doneDate: task.doneDate
+            });
+            return rowToTask(row);
+          }
+        }
+      };
     }
     return this.infrastructure;
   }
@@ -1870,6 +2127,14 @@ export class AppStore {
 
   private clearWorkspaceData(): void {
     this.stopRealtime();
+    if (this.refreshTimer !== null) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+    this.pendingRealtimeRefresh = false;
+    this.loadToken += 1;
+    this.loadedFromWeek = null;
+    this.eventsAvailable = true;
     this.categories = [];
     this.topics = [];
     this.tasks = [];
@@ -1878,13 +2143,212 @@ export class AppStore {
     this.activityLogs = [];
     this.activityEvents = [];
     this.weekEntries = [];
+    this.allEntries = [];
     this.recommendation = EMPTY_RECOMMENDATION;
   }
 }
 
+function localizedError(trMessage: string, enMessage: string): string {
+  return i18n.locale === 'tr' ? trMessage : enMessage;
+}
 
+function functionErrorMessage(
+  code: string | undefined,
+  params: Record<string, string | number> | undefined
+): string | null {
+  if (code === undefined) return null;
+  const limit = params?.limit !== undefined ? String(params.limit) : '';
+  switch (code) {
+    case 'AUTH_REQUIRED':
+      return t('error.authRequired');
+    case 'OWNER_REQUIRED':
+      return t('error.ownerSettings');
+    case 'FORBIDDEN':
+    case 'FORBIDDEN_ACTIVITY_ACTION':
+    case 'WORKSPACE_SCOPE_MISMATCH':
+      return localizedError(
+        'Bu işlem için yetkin yok.',
+        'You do not have permission to perform this action.'
+      );
+    case 'CANNOT_ASSIGN_OWNER':
+      return localizedError(
+        'Sahip rolünü atamak için sahiplik devrini kullan.',
+        'Use ownership transfer to assign the owner role.'
+      );
+    case 'CANNOT_MODIFY_OWNER':
+      return localizedError(
+        'Çalışma alanı sahibinin rolü değiştirilemez.',
+        'The workspace owner role cannot be modified.'
+      );
+    case 'CANNOT_REMOVE_OWNER':
+      return localizedError(
+        'Çalışma alanı sahibi çıkarılamaz.',
+        'The workspace owner cannot be removed.'
+      );
+    case 'PLAN_LIMIT_WORKSPACES':
+      return localizedError(
+        limit
+          ? `Planın en fazla ${limit} çalışma alanına izin veriyor.`
+          : 'Planının çalışma alanı limitine ulaştın.',
+        limit
+          ? `Your plan allows at most ${limit} workspaces.`
+          : 'You reached your plan workspace limit.'
+      );
+    case 'PLAN_LIMIT_MEMBERS':
+      return localizedError(
+        limit
+          ? `Planın çalışma alanı başına en fazla ${limit} üyeye izin veriyor.`
+          : 'Planının üye limitine ulaştın.',
+        limit
+          ? `Your plan allows at most ${limit} members per workspace.`
+          : 'You reached your plan member limit.'
+      );
+    case 'PLAN_LIMIT_TASKS':
+      return localizedError(
+        limit
+          ? `Planın çalışma alanı başına en fazla ${limit} göreve izin veriyor.`
+          : 'Planının görev limitine ulaştın.',
+        limit
+          ? `Your plan allows at most ${limit} tasks per workspace.`
+          : 'You reached your plan task limit.'
+      );
+    case 'PLAN_LIMIT_MILESTONES':
+      return localizedError(
+        limit
+          ? `Planın çalışma alanı başına en fazla ${limit} aktif hedefe izin veriyor.`
+          : 'Planının aktif hedef limitine ulaştın.',
+        limit
+          ? `Your plan allows at most ${limit} active milestones per workspace.`
+          : 'You reached your plan active milestone limit.'
+      );
+    case 'PLAN_LIMIT_IMPORTS':
+      return localizedError(
+        limit
+          ? `Planın ${limit} ağaç içe aktarmasına izin veriyor.`
+          : 'Planının ağaç içe aktarma limitine ulaştın.',
+        limit
+          ? `Your plan allows ${limit} tree imports.`
+          : 'You reached your plan tree import limit.'
+      );
+    case 'PLAN_LIMIT_IMPORT_ROWS':
+      return localizedError(
+        limit
+          ? `İçe aktarma plan limitini aşıyor (en fazla ${limit} satır).`
+          : 'İçe aktarma satır limitini aşıyor.',
+        limit
+          ? `This import exceeds your plan limit (at most ${limit} rows).`
+          : 'This import exceeds your plan row limit.'
+      );
+    case 'IMPORT_MAX_DEPTH':
+      return localizedError(
+        'Kategori ağacı çok derin. En fazla izin verilen derinliği aşmayın.',
+        'The category tree is too deep.'
+      );
+    case 'INVALID_EMAIL':
+      return t('account.invalidEmail');
+    case 'INVALID_REDIRECT_URL':
+      return localizedError(
+        'Geçersiz yönlendirme adresi.',
+        'Invalid redirect URL.'
+      );
+    case 'INVALID_ROLE':
+      return localizedError('Geçersiz üye rolü.', 'Invalid member role.');
+    case 'INVALID_TRANSFER_TARGET':
+      return localizedError(
+        'Yeni sahip bu çalışma alanına katılmış bir üye olmalıdır.',
+        'New owner must be a confirmed member of this workspace.'
+      );
+    case 'INVITE_ALREADY_ACCEPTED':
+      return localizedError(
+        'Bu davet zaten kabul edilmiş.',
+        'This invitation has already been accepted.'
+      );
+    case 'MEMBERSHIP_NOT_FOUND':
+      return localizedError('Üyelik bulunamadı.', 'Membership not found.');
+    case 'WORKSPACE_NOT_FOUND':
+      return localizedError('Çalışma alanı bulunamadı.', 'Workspace not found.');
+    case 'NOT_FOUND':
+      return localizedError('Kayıt bulunamadı.', 'Record not found.');
+    case 'INTERNAL_ERROR':
+    case 'UNKNOWN_ACTION':
+      return t('error.generic');
+    default:
+      return null;
+  }
+}
 
 function messageFor(error: unknown): string {
+  if (isFunctionError(error)) {
+    const mapped = functionErrorMessage(error.code, error.params);
+    if (mapped !== null) return mapped;
+    if (error.status === 401) return t('error.authRequired');
+    if (error.status === 403) {
+      return localizedError(
+        'Bu işlem için yetkin yok.',
+        'You do not have permission to perform this action.'
+      );
+    }
+    if (error.status === 429) {
+      return localizedError(
+        'Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.',
+        'Too many requests. Please wait a moment and try again.'
+      );
+    }
+    return error.message || t('error.generic');
+  }
+
+  if (isAppwriteException(error)) {
+    switch (error.type) {
+      case 'user_invalid_credentials':
+        return localizedError(
+          'E-posta veya şifre hatalı.',
+          'Invalid email or password.'
+        );
+      case 'user_already_exists':
+      case 'user_email_already_exists':
+        return localizedError(
+          'Bu e-posta adresi zaten kullanımda.',
+          'This email address is already in use.'
+        );
+      case 'general_rate_limit_exceeded':
+        return localizedError(
+          'Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.',
+          'Too many requests. Please wait a moment and try again.'
+        );
+      case 'membership_already_confirmed':
+        return localizedError(
+          'Bu davet zaten kabul edilmiş.',
+          'This invitation has already been accepted.'
+        );
+      case 'team_invite_mismatch':
+        return localizedError(
+          'Davet bağlantısı bu hesapla eşleşmiyor.',
+          'This invitation does not match this account.'
+        );
+      case 'user_unauthorized':
+        return t('error.authRequired');
+      default:
+        break;
+    }
+
+    if (error.code === 401) return t('error.authRequired');
+    if (error.code === 403) {
+      return localizedError(
+        'Bu işlem için yetkin yok.',
+        'You do not have permission to perform this action.'
+      );
+    }
+    if (error.code === 404) {
+      return localizedError('Kayıt bulunamadı.', 'Record not found.');
+    }
+    if (error.code === 429) {
+      return localizedError(
+        'Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.',
+        'Too many requests. Please wait a moment and try again.'
+      );
+    }
+  }
+
   return error instanceof Error ? error.message : t('error.generic');
 }
 
@@ -1900,23 +2364,58 @@ export interface WeekCloseSummary {
   readonly openEntries: readonly Task[];
 }
 
-const WEEK_CLOSE_KEY = 'neurelium.dismissedWeekCloses';
+function weekCloseStorageKey(
+  userId: string | undefined,
+  workspaceId: string | undefined
+): string | null {
+  if (!userId || !workspaceId) return null;
+  return `${WEEK_CLOSE_KEY_PREFIX}:${userId}:${workspaceId}`;
+}
 
-function readDismissedWeekCloses(): string[] {
+function readDismissedWeekCloses(
+  userId: string | undefined,
+  workspaceId: string | undefined
+): string[] {
+  const key = weekCloseStorageKey(userId, workspaceId);
+  if (key === null) return [];
   try {
-    const raw = globalThis.localStorage?.getItem(WEEK_CLOSE_KEY);
+    const raw = globalThis.localStorage?.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((item): item is string => typeof item === 'string'))];
   } catch {
     return [];
   }
 }
 
-function writeDismissedWeekCloses(weeks: readonly string[]): void {
+function writeDismissedWeekCloses(
+  userId: string | undefined,
+  workspaceId: string | undefined,
+  weeks: readonly string[]
+): void {
+  const key = weekCloseStorageKey(userId, workspaceId);
+  if (key === null) return;
   try {
-    globalThis.localStorage?.setItem(WEEK_CLOSE_KEY, JSON.stringify(weeks));
+    globalThis.localStorage?.setItem(key, JSON.stringify([...new Set(weeks)]));
   } catch {
     // Storage can be unavailable (private mode); the card simply shows again.
+  }
+}
+
+function clearAllDismissedWeekCloses(): void {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return;
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key !== null && key.startsWith(WEEK_CLOSE_KEY_PREFIX)) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) storage.removeItem(key);
+  } catch {
+    /* storage can be unavailable in private mode */
   }
 }
 

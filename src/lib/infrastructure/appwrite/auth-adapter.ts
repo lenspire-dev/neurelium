@@ -19,6 +19,10 @@ export class AppwriteAuthAdapter implements AuthPort, CurrentUserIdProvider {
 
   constructor(private readonly account: Account) {}
 
+  invalidateCache(): void {
+    this.cachedUser = undefined;
+  }
+
   async currentUserId(): Promise<UserId> {
     const user = await this.getCurrentUser();
     if (user === null) throw new Error('Authentication is required.');

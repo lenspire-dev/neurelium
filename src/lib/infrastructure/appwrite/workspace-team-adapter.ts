@@ -7,15 +7,14 @@ import {
 } from '../../domain/models/workspace-member';
 import type { Workspace } from '../../domain/models/workspace';
 import { isNotFoundError } from './errors';
-import type { MemberInviter } from './trusted-writer';
+import type { MemberManager } from './trusted-writer';
 
 const PAGE_SIZE = 100;
-const CUSTOM_ROLES = ['admin', 'member', 'viewer'] as const;
 
 export class AppwriteWorkspaceTeamAdapter implements WorkspaceTeamPort {
   constructor(
     private readonly teams: Teams,
-    private readonly writer: MemberInviter
+    private readonly writer: MemberManager
   ) {}
 
   async ensureTeam(workspace: Workspace): Promise<boolean> {
@@ -26,8 +25,7 @@ export class AppwriteWorkspaceTeamAdapter implements WorkspaceTeamPort {
       if (!isNotFoundError(error)) throw error;
       await this.teams.create({
         teamId: workspace.id,
-        name: workspace.name,
-        roles: [...CUSTOM_ROLES]
+        name: workspace.name
       });
       return true;
     }
@@ -43,16 +41,21 @@ export class AppwriteWorkspaceTeamAdapter implements WorkspaceTeamPort {
 
   async listMembers(workspace: Workspace): Promise<readonly WorkspaceMember[]> {
     const members: WorkspaceMember[] = [];
-    let offset = 0;
+    let cursor: string | null = null;
 
     while (true) {
+      const queries = [Query.orderAsc('$id'), Query.limit(PAGE_SIZE)];
+      if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+
       const page = await this.teams.listMemberships({
         teamId: workspace.id,
-        queries: [Query.limit(PAGE_SIZE), Query.offset(offset)]
+        queries
       });
       members.push(...page.memberships.map(toMember));
       if (page.memberships.length < PAGE_SIZE) return members;
-      offset += PAGE_SIZE;
+      const last = page.memberships[page.memberships.length - 1];
+      if (last === undefined) return members;
+      cursor = last.$id;
     }
   }
 
@@ -70,20 +73,39 @@ export class AppwriteWorkspaceTeamAdapter implements WorkspaceTeamPort {
     });
   }
 
+  async resendInvite(
+    workspace: Workspace,
+    membershipId: string,
+    email: string,
+    role: Exclude<WorkspaceRole, 'owner'>,
+    redirectUrl: string
+  ): Promise<void> {
+    await this.writer.resendInvite({
+      workspaceId: workspace.id,
+      membershipId,
+      email,
+      role,
+      redirectUrl
+    });
+  }
+
   async updateRole(
     workspace: Workspace,
     membershipId: string,
     role: Exclude<WorkspaceRole, 'owner'>
   ): Promise<void> {
-    await this.teams.updateMembership({
-      teamId: workspace.id,
+    await this.writer.updateMemberRole({
+      workspaceId: workspace.id,
       membershipId,
-      roles: [role]
+      role
     });
   }
 
   async removeMember(workspace: Workspace, membershipId: string): Promise<void> {
-    await this.teams.deleteMembership({ teamId: workspace.id, membershipId });
+    await this.writer.removeMember({
+      workspaceId: workspace.id,
+      membershipId
+    });
   }
 
   async transferOwnership(

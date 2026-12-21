@@ -7,10 +7,21 @@ import { APPWRITE_TABLES } from './schema';
 import { AppwriteTrustedWriter } from './trusted-writer';
 import { AppwriteWorkspaceTeamAdapter } from './workspace-team-adapter';
 
+export interface RealtimeRowEvent {
+  readonly workspaceId?: string;
+}
+
 export { AppwriteAuthAdapter } from './auth-adapter';
 export { AppwriteWorkspaceTeamAdapter } from './workspace-team-adapter';
 export { readAppwriteConfig, type AppwriteConfig, type AppwritePublicEnv } from './config';
-export { isAppwriteException } from './errors';
+export {
+  FunctionError,
+  isAppwriteException,
+  isConflictError,
+  isFunctionError,
+  isNotFoundError,
+  isUnauthorizedError
+} from './errors';
 export {
   AppwriteActivityEventRepository,
   AppwriteActivityLogRepository,
@@ -54,7 +65,18 @@ function buildInfrastructure(config: AppwriteConfig) {
     tables,
     teams,
     writer,
-    subscribeToWorkspaceRows: (callback: () => void) => client.subscribe(channels, callback),
+    subscribeToWorkspaceRows: (callback: (payload: RealtimeRowEvent) => void) =>
+      client.subscribe<Record<string, unknown>>(channels, (response) => {
+        const raw = response.payload;
+        const tableId = typeof raw?.$tableId === 'string' ? raw.$tableId : undefined;
+        const workspaceId =
+          typeof raw?.workspaceId === 'string'
+            ? raw.workspaceId
+            : tableId === APPWRITE_TABLES.workspaces && typeof raw?.$id === 'string'
+              ? raw.$id
+              : undefined;
+        callback(workspaceId === undefined ? {} : { workspaceId });
+      }),
     auth,
     team: new AppwriteWorkspaceTeamAdapter(teams, writer),
     ...createAppwriteRepositories(tables, config.databaseId, auth, writer),

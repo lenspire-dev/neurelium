@@ -25,8 +25,7 @@ import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-reposi
 import type { WorkspaceRepository } from '../../domain/ports/workspace-repository';
 import {
   AppwriteRepository,
-  workspacePermissions,
-  workspaceRowPermissions
+  workspacePermissions
 } from './base-repository';
 import type { CurrentUserIdProvider } from './auth-adapter';
 import { isNotFoundError } from './errors';
@@ -47,7 +46,6 @@ import {
   taskToData,
   topicToData,
   weeklyPoolEntryToData,
-  workspaceToData,
   type StoredRow
 } from './mappers';
 import { APPWRITE_TABLES } from './schema';
@@ -225,6 +223,15 @@ export class AppwriteWeeklyPoolRepository
     return this.listEntities(workspaceId);
   }
 
+  listFromWeek(
+    workspaceId: WorkspaceId,
+    fromWeekStart: WeekStart
+  ): Promise<readonly WeeklyPoolEntry[]> {
+    return this.listEntities(workspaceId, [
+      Query.greaterThanEqual('weekStart', fromWeekStart)
+    ]);
+  }
+
   listByTask(
     workspaceId: WorkspaceId,
     taskId: TaskId
@@ -276,6 +283,10 @@ export class AppwriteActivityLogRepository
     ]);
   }
 
+  listFromDate(workspaceId: WorkspaceId, from: IsoDate): Promise<readonly ActivityLog[]> {
+    return this.listEntities(workspaceId, [Query.greaterThanEqual('completedDate', from)]);
+  }
+
   listByTask(workspaceId: WorkspaceId, taskId: TaskId): Promise<readonly ActivityLog[]> {
     return this.listEntities(workspaceId, [Query.equal('taskId', taskId)]);
   }
@@ -307,6 +318,23 @@ export class AppwriteActivityEventRepository
 
   protected toData(event: ActivityEvent): Record<string, unknown> {
     return activityEventToData(event);
+  }
+
+  async listRecent(
+    workspaceId: WorkspaceId,
+    limit = 50
+  ): Promise<readonly ActivityEvent[]> {
+    const page = await this.tables.listRows<StoredRow>({
+      databaseId: this.databaseId,
+      tableId: this.tableId,
+      queries: [
+        Query.equal('workspaceId', workspaceId),
+        Query.orderDesc('createdAt'),
+        Query.limit(limit)
+      ]
+    });
+    for (const row of page.rows) this.rememberId(row.$id);
+    return page.rows.map((row) => this.fromRow(row));
   }
 
   async listByWorkspace(workspaceId: WorkspaceId): Promise<readonly ActivityEvent[]> {
@@ -399,14 +427,7 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
       throw new Error('Only the workspace owner can save a workspace.');
     }
 
-    const row = await this.tables.updateRow<StoredRow>({
-      databaseId: this.databaseId,
-      tableId: APPWRITE_TABLES.workspaces,
-      rowId: workspace.id,
-      data: workspaceToData(workspace),
-      permissions: workspaceRowPermissions(userId, workspace.id)
-    });
-    return rowToWorkspace(row);
+    return rowToWorkspace(await this.writer.updateWorkspace(workspace));
   }
 
   async migratePermissions(workspace: Workspace): Promise<void> {
@@ -419,19 +440,22 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
     );
 
     for (const tableId of tableIds) {
-      const permissions = workspacePermissions(userId, workspace.id, tableId);
-      let offset = 0;
+      const permissions = workspacePermissions(workspace.id, tableId);
+      let cursor: string | null = null;
       while (true) {
         let rows: StoredRow[];
         try {
+          const queries = [
+            Query.equal('workspaceId', workspace.id),
+            Query.orderAsc('$id'),
+            Query.limit(PAGE_SIZE)
+          ];
+          if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+
           const page = await this.tables.listRows<StoredRow>({
             databaseId: this.databaseId,
             tableId,
-            queries: [
-              Query.equal('workspaceId', workspace.id),
-              Query.limit(PAGE_SIZE),
-              Query.offset(offset)
-            ]
+            queries
           });
           rows = page.rows;
         } catch (error) {
@@ -449,7 +473,9 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
           });
         }
         if (rows.length < PAGE_SIZE) break;
-        offset += PAGE_SIZE;
+        const last = rows[rows.length - 1];
+        if (last === undefined) break;
+        cursor = last.$id;
       }
     }
   }
@@ -459,15 +485,9 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
     if (workspace.ownerId !== userId) {
       throw new Error('Only the workspace owner can transfer ownership.');
     }
-    const now = new Date().toISOString();
-    const row = await this.tables.updateRow<StoredRow>({
-      databaseId: this.databaseId,
-      tableId: APPWRITE_TABLES.workspaces,
-      rowId: workspace.id,
-      data: { ownerId: newOwnerId, updatedAt: now },
-      permissions: workspaceRowPermissions(newOwnerId, workspace.id)
-    });
-    return rowToWorkspace(row);
+    return rowToWorkspace(
+      await this.writer.transferOwnership(workspace.id, newOwnerId, true)
+    );
   }
 
   async deleteWorkspace(workspace: Workspace): Promise<void> {
@@ -475,63 +495,32 @@ export class AppwriteWorkspaceRepository implements WorkspaceRepository {
     if (workspace.ownerId !== userId) {
       throw new Error('Only the workspace owner can delete a workspace.');
     }
-    const tableIds = Object.values(APPWRITE_TABLES).filter(
-      (tableId) => tableId !== APPWRITE_TABLES.workspaces
-    );
-
-    for (const tableId of tableIds) {
-      while (true) {
-        let rows: StoredRow[];
-        try {
-          const page = await this.tables.listRows<StoredRow>({
-            databaseId: this.databaseId,
-            tableId,
-            queries: [Query.equal('workspaceId', workspace.id), Query.limit(PAGE_SIZE)]
-          });
-          rows = page.rows;
-        } catch (error) {
-          if (isNotFoundError(error)) break;
-          throw error;
-        }
-        if (rows.length === 0) break;
-
-        for (const row of rows) {
-          await this.tables.deleteRow({
-            databaseId: this.databaseId,
-            tableId,
-            rowId: row.$id
-          });
-        }
-        if (rows.length < PAGE_SIZE) break;
-      }
-    }
-
-    await this.tables.deleteRow({
-      databaseId: this.databaseId,
-      tableId: APPWRITE_TABLES.workspaces,
-      rowId: workspace.id
-    });
+    await this.writer.deleteWorkspace(workspace.id);
   }
 
   private async listRows(filters: readonly string[]): Promise<readonly Workspace[]> {
     const rows: Workspace[] = [];
-    let offset = 0;
+    let cursor: string | null = null;
 
     while (true) {
+      const queries = [
+        ...filters,
+        Query.orderAsc('$id'),
+        Query.limit(PAGE_SIZE)
+      ];
+      if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+
       const page = await this.tables.listRows<StoredRow>({
         databaseId: this.databaseId,
         tableId: APPWRITE_TABLES.workspaces,
-        queries: [
-          ...filters,
-          Query.orderAsc('$id'),
-          Query.limit(PAGE_SIZE),
-          Query.offset(offset)
-        ]
+        queries
       });
 
       rows.push(...page.rows.map(rowToWorkspace));
       if (page.rows.length < PAGE_SIZE) return rows;
-      offset += PAGE_SIZE;
+      const last = page.rows[page.rows.length - 1];
+      if (last === undefined) return rows;
+      cursor = last.$id;
     }
   }
 }

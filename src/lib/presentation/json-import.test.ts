@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { countCategoryImport, parseCategoryImport } from './json-import';
+import {
+  countCategoryImport,
+  ImportValidationError,
+  MAX_IMPORT_DEPTH,
+  parseCategoryImport
+} from './json-import';
 
 describe('parseCategoryImport', () => {
   test('parses nested categories, topics, and tasks with weight defaults', () => {
@@ -67,5 +72,29 @@ describe('parseCategoryImport', () => {
     expect(() => parseCategoryImport('{"name":"Math","color":"crimson"}')).toThrow(
       'category.color must be a supported category color.'
     );
+  });
+
+  test('throws typed ImportValidationError with code and path and enforces max depth', () => {
+    try {
+      parseCategoryImport('{"name":"Math","weight":9}');
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ImportValidationError);
+      const validation = error as ImportValidationError;
+      expect(validation.code).toBe('invalid_weight');
+      expect(validation.path).toBe('category.weight');
+    }
+
+    let deep: Record<string, unknown> = { name: 'Leaf' };
+    for (let i = 0; i <= MAX_IMPORT_DEPTH; i += 1) {
+      deep = { name: `Level-${i}`, subcategories: [deep] };
+    }
+    try {
+      parseCategoryImport(JSON.stringify(deep));
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ImportValidationError);
+      expect((error as ImportValidationError).code).toBe('max_depth');
+    }
   });
 });

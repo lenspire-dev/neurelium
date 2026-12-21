@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { AppwriteException, type TablesDB } from 'appwrite';
 import type { Category } from '../../domain/models/hierarchy';
 import { asCategoryId, asWorkspaceId } from '../../domain/models/identifiers';
-import { AppwriteRepository } from './base-repository';
+import { AppwriteRepository, workspacePermissions, workspaceRowPermissions } from './base-repository';
 import {
   categoryToData,
   rowToCategory,
@@ -52,7 +52,9 @@ function category(id: string, workspaceId = workspace): Category {
 class FakeTables {
   readonly rows = new Map<string, StoredRow>();
   readonly pages: StoredRow[][] = [];
+  readonly listQueries: string[][] = [];
   readonly deleted: string[] = [];
+  updateCalls = 0;
   savedData: Record<string, unknown> = {};
 
   async getRow({ rowId }: { rowId: string }): Promise<StoredRow> {
@@ -61,7 +63,8 @@ class FakeTables {
     return row;
   }
 
-  async listRows(): Promise<{ total: number; rows: StoredRow[] }> {
+  async listRows({ queries }: { queries: string[] }): Promise<{ total: number; rows: StoredRow[] }> {
+    this.listQueries.push(queries);
     const rows = this.pages.shift() ?? [];
     return { total: rows.length, rows };
   }
@@ -73,6 +76,7 @@ class FakeTables {
     rowId: string;
     data: Record<string, unknown>;
   }): Promise<StoredRow> {
+    this.updateCalls += 1;
     const existing = this.rows.get(rowId);
     if (existing === undefined) throw new AppwriteException('Not found', 404);
     this.savedData = data;
@@ -89,12 +93,16 @@ class FakeTables {
 
 class FakeWriter implements RowWriter {
   readonly created: StoredRow[] = [];
+  throwConflict = false;
 
   async createRow(
     _tableId: string,
     rowId: string,
     data: Record<string, unknown>
   ): Promise<StoredRow> {
+    if (this.throwConflict) {
+      throw new AppwriteException('Row already exists', 409);
+    }
     const row = { ...categoryRow(rowId, String(data.workspaceId)), ...data } as StoredRow;
     this.created.push(row);
     return row;
@@ -120,6 +128,14 @@ class TestCategoryRepository extends AppwriteRepository<Category> {
 
   list() {
     return this.listEntities(workspace);
+  }
+
+  create(entity: Category) {
+    return this.createEntity(entity);
+  }
+
+  update(entity: Category) {
+    return this.updateEntity(entity);
   }
 
   save(entity: Category) {
@@ -160,7 +176,7 @@ describe('AppwriteRepository', () => {
     expect(await repository.find()).toEqual(category('category-a'));
   });
 
-  test('loads every page instead of stopping at the first page', async () => {
+  test('loads every page using cursorAfter instead of offset', async () => {
     const { tables, repository } = setup();
     tables.pages.push(
       Array.from({ length: 100 }, (_, index) =>
@@ -173,27 +189,43 @@ describe('AppwriteRepository', () => {
 
     expect(result).toHaveLength(101);
     expect(tables.pages).toHaveLength(0);
+    expect(tables.listQueries[1]?.some((query) => query.includes('cursorAfter'))).toBe(true);
+    expect(tables.listQueries[1]?.some((query) => query.includes('category-99'))).toBe(true);
   });
 
-  test('updates existing rows directly', async () => {
+  test('updates known rows directly without calling trusted writer', async () => {
     const { tables, writer, repository } = setup();
     tables.rows.set('category-a', categoryRow('category-a', workspace));
+    await repository.find();
 
     const saved = await repository.save(category('category-a'));
 
     expect(saved.id).toBe(asCategoryId('category-a'));
     expect(tables.savedData.workspaceId).toBe(workspace);
     expect(writer.created).toHaveLength(0);
+    expect(tables.updateCalls).toBe(1);
   });
 
-  test('creates missing rows through the trusted writer', async () => {
-    const { writer, repository } = setup();
+  test('creates new rows through the trusted writer without a 404 update probe', async () => {
+    const { tables, writer, repository } = setup();
 
     const saved = await repository.save(category('category-a'));
 
     expect(saved.id).toBe(asCategoryId('category-a'));
     expect(writer.created).toHaveLength(1);
     expect(writer.created[0]?.$id).toBe('category-a');
+    expect(tables.updateCalls).toBe(0);
+  });
+
+  test('falls back to update when create hits 409 conflict', async () => {
+    const { tables, writer, repository } = setup();
+    tables.rows.set('category-a', categoryRow('category-a', workspace));
+    writer.throwConflict = true;
+
+    const saved = await repository.save(category('category-a'));
+
+    expect(saved.id).toBe(asCategoryId('category-a'));
+    expect(tables.updateCalls).toBe(1);
   });
 
   test('deletes only rows owned by the requested workspace', async () => {
@@ -206,5 +238,20 @@ describe('AppwriteRepository', () => {
     tables.rows.set('category-a', categoryRow('category-a', workspace));
     await repository.remove();
     expect(tables.deleted).toEqual(['category-a']);
+  });
+});
+
+describe('workspace permissions helpers', () => {
+  test('workspaceRowPermissions omits Role.user and admin update', () => {
+    const perms = workspaceRowPermissions('workspace-a');
+    expect(perms.some((p) => p.includes('user:'))).toBe(false);
+    expect(perms.some((p) => p.includes('update') && p.includes('admin'))).toBe(false);
+    expect(perms.some((p) => p.includes('read') && p.includes('team:workspace-a'))).toBe(true);
+  });
+
+  test('workspacePermissions omits Role.user', () => {
+    const perms = workspacePermissions('workspace-a', 'tasks');
+    expect(perms.some((p) => p.includes('user:'))).toBe(false);
+    expect(perms.some((p) => p.includes('team:workspace-a/owner'))).toBe(true);
   });
 });
