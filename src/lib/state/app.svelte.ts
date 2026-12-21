@@ -34,12 +34,14 @@ import { categoryDescendantIds } from '#lib/presentation/tree.js';
 import { tasksToSchedule } from '#lib/domain/algorithms/week-selection.js';
 import type { ImportCategory } from '#lib/presentation/json-import.js';
 import { recommendStudyTasks } from '#lib/domain/algorithms/recommendation.js';
+import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
 import type {
   ActivityAction,
   ActivityEntityType,
   ActivityEvent
 } from '#lib/domain/models/activity.js';
 import type {
+  LearnerWorkspaceSummary,
   Milestone,
   MilestoneProgress,
   RecommendationResult
@@ -71,7 +73,8 @@ import {
   asTaskId,
   asUserId,
   asWeeklyPoolEntryId,
-  asWorkspaceId
+  asWorkspaceId,
+  type TopicId
 } from '#lib/domain/models/identifiers.js';
 import type { AuthenticatedUser } from '#lib/domain/ports/auth-port.js';
 import {
@@ -114,6 +117,7 @@ type SessionState = 'loading' | 'signed-out' | 'signed-in';
 const EMPTY_RECOMMENDATION: RecommendationResult = { primary: null, alternatives: [] };
 const ACTIVE_WORKSPACE_KEY = 'neurelium-active-workspace';
 const WEEK_CLOSE_KEY_PREFIX = 'neurelium.dismissedWeekCloses';
+const LAST_TOPIC_KEY_PREFIX = 'neurelium.lastTopic';
 const HISTORY_WEEKS = 26;
 const RECENT_EVENTS_LIMIT = 50;
 
@@ -169,6 +173,9 @@ export class AppStore {
   /** Pool entries within the loaded window; the selected week is mirrored in `weekEntries`. */
   allEntries = $state<readonly WeeklyPoolEntry[]>([]);
   dismissedWeekCloses = $state<readonly string[]>([]);
+  lastTopicId = $state('');
+  learnerSummaries = $state<readonly LearnerWorkspaceSummary[]>([]);
+  learnerSummariesLoading = $state(false);
   recommendation = $state<RecommendationResult>(EMPTY_RECOMMENDATION);
   weekStart = $state<WeekStart>(startOfWeek(toIsoDate(new Date())));
   today = $state<IsoDate>(toIsoDate(new Date()));
@@ -326,6 +333,7 @@ export class AppStore {
     this.clearWorkspaceData();
     this.workspace = workspace;
     this.dismissedWeekCloses = readDismissedWeekCloses(this.user?.id, workspace.id);
+    this.lastTopicId = readLastTopicId(workspace.id);
     storeWorkspaceId(workspace.id);
     await this.refresh();
   }
@@ -351,6 +359,7 @@ export class AppStore {
       this.clearWorkspaceData();
       this.workspace = saved;
       this.dismissedWeekCloses = readDismissedWeekCloses(user.id, saved.id);
+      this.lastTopicId = readLastTopicId(saved.id);
       storeWorkspaceId(saved.id);
       await this.refresh();
       await this.recordEvent({
@@ -808,7 +817,123 @@ export class AppStore {
     );
   }
 
-  async completeTask(taskId: string): Promise<boolean> {
+  async loadLearnerSummaries(): Promise<void> {
+    const currentUser = this.user;
+    const infra = this.infrastructure;
+    if (currentUser === null || infra === null) {
+      this.learnerSummaries = [];
+      return;
+    }
+    if (this.learnerSummariesLoading) return;
+
+    this.learnerSummariesLoading = true;
+    const thisWeek = startOfWeek(this.today);
+    const weekEnd = endOfWeek(thisWeek);
+    const workspaces = [...this.workspaces];
+
+    try {
+      const settled = await Promise.allSettled(
+        workspaces.map(async (ws): Promise<LearnerWorkspaceSummary | null> => {
+          let members: readonly WorkspaceMember[];
+          try {
+            members = await infra.team.listMembers(ws);
+          } catch (error) {
+            if (isNotFoundError(error)) return null;
+            throw error;
+          }
+
+          const role: WorkspaceRole =
+            ws.ownerId === currentUser.id
+              ? 'owner'
+              : (members.find((member) => member.userId === currentUser.id)?.role ?? 'viewer');
+          if (role !== 'owner' && role !== 'admin') return null;
+
+          const learners = members.filter((member) => member.role === 'learner');
+          if (learners.length === 0) return null;
+
+          const [tasks, entries, logs] = await Promise.all([
+            infra.tasks.listByWorkspace(ws.id),
+            infra.weeklyPool.listByWeek(ws.id, thisWeek),
+            infra.activityLogs.listByDateRange(ws.id, thisWeek, weekEnd)
+          ]);
+
+          const taskById = new Map(tasks.map((task) => [task.id, task]));
+          const items = entries.flatMap((entry) => {
+            const task = taskById.get(entry.taskId);
+            return task === undefined ? [] : [{ entry, task }];
+          });
+          const { plannedWeight, doneWeight } = weekWeights(items);
+          const dailyTarget = normalizeDailyTargetPercent(ws.dailyTargetPercent);
+          const pace = evaluateWeeklyPace({
+            weekStart: thisWeek,
+            today: this.today,
+            plannedWeight,
+            doneWeight,
+            dailyTargetPercent: dailyTarget
+          });
+
+          const lastActivityAt =
+            logs.reduce<string | null>(
+              (latest, log) => (latest === null || log.createdAt > latest ? log.createdAt : latest),
+              null
+            );
+
+          const recentNotes = logs
+            .filter((log): log is ActivityLog & { readonly note: string } =>
+              typeof log.note === 'string' && log.note.trim().length > 0
+            )
+            .slice()
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .slice(0, 5)
+            .map((log) => ({
+              taskName: log.taskName ?? taskById.get(log.taskId)?.title ?? '',
+              note: log.note,
+              completedDate: log.completedDate
+            }));
+
+          return {
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            learnerNames: learners.map((learner) => learner.name || learner.email),
+            progressPercent:
+              pace !== null
+                ? pace.progressPercent
+                : plannedWeight === 0
+                  ? 0
+                  : Math.round((doneWeight / plannedWeight) * 100),
+            targetPercent: pace?.targetPercent ?? 0,
+            paceStatus: pace?.status ?? null,
+            gapPercent: pace?.gapPercent ?? 0,
+            lastActivityAt,
+            recentNotes
+          };
+        })
+      );
+
+      if (this.user?.id !== currentUser.id) return;
+
+      const summaries: LearnerWorkspaceSummary[] = [];
+      for (const result of settled) {
+        if (result.status === 'fulfilled' && result.value !== null) {
+          summaries.push(result.value);
+        } else if (result.status === 'rejected') {
+          if (isUnauthorizedError(result.reason)) {
+            this.handleUnauthorized();
+            return;
+          }
+          console.warn('Failed to load learner summary:', result.reason);
+        }
+      }
+      this.learnerSummaries = summaries;
+    } finally {
+      this.learnerSummariesLoading = false;
+    }
+  }
+
+  async completeTask(
+    taskId: string,
+    options?: { note?: string; durationMinutes?: number | null; entryId?: string | null }
+  ): Promise<boolean> {
     const workspaceId = this.workspace?.id;
     if (workspaceId === undefined) return false;
     const rawInfra = this.infrastructure;
@@ -819,10 +944,20 @@ export class AppStore {
     const id = asTaskId(taskId);
     const weekStart = this.weekStart;
     const today = this.today;
-    const entry = this.weekEntries.find(
-      (item) =>
-        item.taskId === id && item.weekStart === weekStart && item.completedDate === null
-    );
+    const preferredEntryId =
+      typeof options?.entryId === 'string' && options.entryId.length > 0
+        ? asWeeklyPoolEntryId(options.entryId)
+        : null;
+    const entry =
+      (preferredEntryId === null
+        ? undefined
+        : this.weekEntries.find(
+            (item) => item.id === preferredEntryId && item.completedDate === null
+          )) ??
+      this.weekEntries.find(
+        (item) =>
+          item.taskId === id && item.weekStart === weekStart && item.completedDate === null
+      );
     if (entry === undefined) return false;
     const prevEntry: WeeklyPoolEntry = { ...entry };
     const task = this.tasks.find((item) => item.id === id);
@@ -831,6 +966,9 @@ export class AppStore {
     const tempLogId = asActivityLogId(rawInfra.ids.next());
     const topic = task === undefined ? undefined : this.topicForTask(task);
     const category = this.categoryForTopic(topic);
+    const trimmedNote = options?.note?.trim();
+    const optimisticNote = trimmedNote ? trimmedNote : null;
+    const durationMinutes = options?.durationMinutes;
     this.activityLogs = [
       ...this.activityLogs,
       {
@@ -839,7 +977,8 @@ export class AppStore {
         taskId: id,
         entryId: entry.id,
         completedDate: today,
-        note: null,
+        note: optimisticNote,
+        durationMinutes: durationMinutes ?? null,
         taskName: task?.title ?? null,
         topicName: topic?.name ?? null,
         categoryName: category?.name ?? null,
@@ -872,7 +1011,15 @@ export class AppStore {
               clock: infra.clock,
               ids: infra.ids
             },
-            { workspaceId, taskId: id, weekStart, completedDate: today, entryId: entry.id }
+            {
+              workspaceId,
+              taskId: id,
+              weekStart,
+              completedDate: today,
+              entryId: entry.id,
+              ...(options?.note !== undefined ? { note: options.note } : {}),
+              ...(durationMinutes !== undefined ? { durationMinutes } : {})
+            }
           );
           if (this.workspace?.id !== workspaceId) return;
           this.activityLogs = this.activityLogs.some((item) => item.id === tempLogId)
@@ -1431,6 +1578,281 @@ export class AppStore {
     });
   }
 
+  setLastTopicId(topicId: string): void {
+    this.lastTopicId = topicId;
+    if (this.workspace !== null && topicId.length > 0) {
+      writeLastTopicId(this.workspace.id, topicId);
+    }
+  }
+
+  async ensureDefaultTopic(): Promise<TopicId | null> {
+    if (this.workspace === null) return null;
+    if (this.topics.length > 0) {
+      const remembered = this.topics.find((topic) => topic.id === this.lastTopicId);
+      if (remembered !== undefined) return remembered.id;
+      const first = this.topics[0]!;
+      this.setLastTopicId(first.id);
+      return first.id;
+    }
+
+    let resolvedId: TopicId | null = null;
+    const ok = await this.persist(async (infra, workspaceId) => {
+      if (this.topics.length > 0) {
+        const existing =
+          this.topics.find((topic) => topic.id === this.lastTopicId) ?? this.topics[0]!;
+        this.setLastTopicId(existing.id);
+        resolvedId = existing.id;
+        return;
+      }
+
+      const hierarchyDeps = {
+        categories: infra.categories,
+        topics: infra.topics,
+        tasks: infra.tasks,
+        clock: infra.clock,
+        ids: infra.ids
+      };
+      let category = this.categories[0];
+      if (category === undefined) {
+        category = await createCategory(hierarchyDeps, {
+          workspaceId,
+          parentId: null,
+          name: i18n.locale === 'tr' ? 'Genel' : 'General',
+          icon: null,
+          color: null,
+          importanceWeight: 3
+        });
+        if (this.workspace?.id === workspaceId) {
+          this.categories = this.upsert(this.categories, category);
+        }
+        await this.recordEvent({
+          action: 'created',
+          entityType: 'category',
+          entityId: category.id,
+          entityName: category.name
+        });
+      }
+
+      const topic = await createTopic(hierarchyDeps, {
+        workspaceId,
+        categoryId: category.id,
+        name: i18n.locale === 'tr' ? 'Görevler' : 'Tasks'
+      });
+      if (this.workspace?.id !== workspaceId) return;
+      this.topics = this.upsert(this.topics, topic);
+      this.setLastTopicId(topic.id);
+      resolvedId = topic.id;
+      this.recomputeDerived();
+      await this.recordEvent({
+        action: 'created',
+        entityType: 'topic',
+        entityId: topic.id,
+        entityName: topic.name,
+        contextName: category.name
+      });
+    });
+
+    return ok ? resolvedId : null;
+  }
+
+  async quickAddTasks(input: {
+    topicId?: string;
+    newCategoryName?: string;
+    newTopicName?: string;
+    lines: string[];
+    weight: WeightGrade;
+    addToWeek: boolean;
+  }): Promise<number> {
+    if (this.workspace === null) return 0;
+    const drafts = parseQuickTaskLines(input.lines.join('\n'));
+    if (drafts.length === 0) return 0;
+
+    let createdCount = 0;
+    await this.persist(async (infra, workspaceId) => {
+      const hierarchyDeps = {
+        categories: infra.categories,
+        topics: infra.topics,
+        tasks: infra.tasks,
+        clock: infra.clock,
+        ids: infra.ids
+      };
+      const defaultCategoryName = i18n.locale === 'tr' ? 'Genel' : 'General';
+      const defaultTopicName = i18n.locale === 'tr' ? 'Görevler' : 'Tasks';
+
+      const newCategoryName = input.newCategoryName?.trim() ?? '';
+      const newTopicName = input.newTopicName?.trim() ?? '';
+
+      let targetTopic: Topic | undefined;
+      if (newCategoryName !== '') {
+        const category = await createCategory(hierarchyDeps, {
+          workspaceId,
+          parentId: null,
+          name: newCategoryName,
+          icon: null,
+          color: null,
+          importanceWeight: 3
+        });
+        if (this.workspace?.id === workspaceId) {
+          this.categories = this.upsert(this.categories, category);
+        }
+        await this.recordEvent({
+          action: 'created',
+          entityType: 'category',
+          entityId: category.id,
+          entityName: category.name
+        });
+
+        targetTopic = await createTopic(hierarchyDeps, {
+          workspaceId,
+          categoryId: category.id,
+          name: newTopicName || defaultTopicName
+        });
+        if (this.workspace?.id === workspaceId) {
+          this.topics = this.upsert(this.topics, targetTopic);
+        }
+        await this.recordEvent({
+          action: 'created',
+          entityType: 'topic',
+          entityId: targetTopic.id,
+          entityName: targetTopic.name,
+          contextName: category.name
+        });
+      } else if (newTopicName !== '') {
+        const explicitTopic =
+          input.topicId !== undefined
+            ? this.topics.find((item) => item.id === input.topicId)
+            : undefined;
+        let parentCategory =
+          (explicitTopic !== undefined
+            ? this.categories.find((cat) => cat.id === explicitTopic.categoryId)
+            : undefined) ?? this.categories[0];
+        if (parentCategory === undefined) {
+          parentCategory = await createCategory(hierarchyDeps, {
+            workspaceId,
+            parentId: null,
+            name: defaultCategoryName,
+            icon: null,
+            color: null,
+            importanceWeight: 3
+          });
+          if (this.workspace?.id === workspaceId) {
+            this.categories = this.upsert(this.categories, parentCategory);
+          }
+          await this.recordEvent({
+            action: 'created',
+            entityType: 'category',
+            entityId: parentCategory.id,
+            entityName: parentCategory.name
+          });
+        }
+
+        targetTopic = await createTopic(hierarchyDeps, {
+          workspaceId,
+          categoryId: parentCategory.id,
+          name: newTopicName
+        });
+        if (this.workspace?.id === workspaceId) {
+          this.topics = this.upsert(this.topics, targetTopic);
+        }
+        await this.recordEvent({
+          action: 'created',
+          entityType: 'topic',
+          entityId: targetTopic.id,
+          entityName: targetTopic.name,
+          contextName: parentCategory.name
+        });
+      } else {
+        targetTopic =
+          (input.topicId !== undefined
+            ? this.topics.find((item) => item.id === input.topicId)
+            : undefined) ??
+          this.topics.find((item) => item.id === this.lastTopicId) ??
+          this.topics[0];
+
+        if (targetTopic === undefined) {
+          let category = this.categories[0];
+          if (category === undefined) {
+            category = await createCategory(hierarchyDeps, {
+              workspaceId,
+              parentId: null,
+              name: defaultCategoryName,
+              icon: null,
+              color: null,
+              importanceWeight: 3
+            });
+            if (this.workspace?.id === workspaceId) {
+              this.categories = this.upsert(this.categories, category);
+            }
+            await this.recordEvent({
+              action: 'created',
+              entityType: 'category',
+              entityId: category.id,
+              entityName: category.name
+            });
+          }
+
+          targetTopic = await createTopic(hierarchyDeps, {
+            workspaceId,
+            categoryId: category.id,
+            name: defaultTopicName
+          });
+          if (this.workspace?.id === workspaceId) {
+            this.topics = this.upsert(this.topics, targetTopic);
+          }
+          await this.recordEvent({
+            action: 'created',
+            entityType: 'topic',
+            entityId: targetTopic.id,
+            entityName: targetTopic.name,
+            contextName: category.name
+          });
+        }
+      }
+
+      if (this.workspace?.id !== workspaceId) return;
+      this.setLastTopicId(targetTopic.id);
+
+      const weekStart = this.weekStart;
+      for (const draft of drafts) {
+        const task = await createTask(hierarchyDeps, {
+          workspaceId,
+          topicId: targetTopic.id,
+          title: draft.title,
+          icon: null,
+          taskWeight: draft.weight ?? input.weight
+        });
+        createdCount += 1;
+        if (this.workspace?.id === workspaceId) {
+          this.tasks = this.upsert(this.tasks, task);
+        }
+        await this.recordTaskEvent(task, 'created');
+
+        if (input.addToWeek) {
+          const entry = await addTaskToWeek(
+            {
+              weeklyPool: infra.weeklyPool,
+              tasks: infra.tasks,
+              activityLogs: infra.activityLogs,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: task.id, weekStart }
+          );
+          if (this.workspace?.id === workspaceId) {
+            this.replaceEntry(entry);
+          }
+          await this.recordTaskEvent(task, 'scheduled', weekStart);
+        }
+      }
+
+      if (this.workspace?.id === workspaceId) {
+        this.recomputeDerived();
+      }
+    });
+
+    return createdCount;
+  }
+
   async addTask(
     topicId: Topic['id'],
     title: string,
@@ -1931,6 +2353,7 @@ export class AppStore {
       this.clearWorkspaceData();
       this.workspace = selected;
       this.dismissedWeekCloses = readDismissedWeekCloses(this.user?.id, selected.id);
+      this.lastTopicId = readLastTopicId(selected.id);
       storeWorkspaceId(selected.id);
       await this.refresh();
     }
@@ -2170,10 +2593,13 @@ export class AppStore {
     this.workspaces = [];
     this.members = [];
     this.dismissedWeekCloses = [];
+    this.learnerSummaries = [];
+    this.learnerSummariesLoading = false;
     this.clearWorkspaceData();
     if (clearStorage) {
       clearStoredWorkspaceId();
       clearAllDismissedWeekCloses();
+      clearAllLastTopicIds();
     }
   }
 
@@ -2216,6 +2642,7 @@ export class AppStore {
     this.loadToken += 1;
     this.loadedFromWeek = null;
     this.eventsAvailable = true;
+    this.lastTopicId = '';
     this.categories = [];
     this.topics = [];
     this.tasks = [];
@@ -2496,6 +2923,43 @@ function clearAllDismissedWeekCloses(): void {
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
       if (key !== null && key.startsWith(WEEK_CLOSE_KEY_PREFIX)) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) storage.removeItem(key);
+  } catch {
+    /* storage can be unavailable in private mode */
+  }
+}
+
+function lastTopicStorageKey(workspaceId: string): string {
+  return `${LAST_TOPIC_KEY_PREFIX}:${workspaceId}`;
+}
+
+function readLastTopicId(workspaceId: string): string {
+  try {
+    return globalThis.localStorage?.getItem(lastTopicStorageKey(workspaceId)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeLastTopicId(workspaceId: string, topicId: string): void {
+  try {
+    globalThis.localStorage?.setItem(lastTopicStorageKey(workspaceId), topicId);
+  } catch {
+    /* storage can be unavailable in private mode */
+  }
+}
+
+function clearAllLastTopicIds(): void {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return;
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key !== null && key.startsWith(LAST_TOPIC_KEY_PREFIX)) {
         toRemove.push(key);
       }
     }

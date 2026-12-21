@@ -141,7 +141,7 @@ describe('row mappers', () => {
     ).toEqual(entry);
   });
 
-  test('round-trips an activity log with and without a note', () => {
+  test('round-trips an activity log with and without a note and duration', () => {
     const log: ActivityLog = {
       id: asActivityLogId('log-a'),
       workspaceId,
@@ -149,15 +149,20 @@ describe('row mappers', () => {
       entryId: null,
       completedDate: '2026-10-30',
       note: null,
+      durationMinutes: null,
       taskName: null,
       topicName: null,
       categoryName: null,
       createdAt
     };
-    const noted: ActivityLog = { ...log, note: 'finished chapter 3' };
+    const noted: ActivityLog = { ...log, note: 'finished chapter 3', durationMinutes: 25 };
 
     expect(rowToActivityLog(row(log.id, activityLogToData(log)))).toEqual(log);
     expect(rowToActivityLog(row(noted.id, activityLogToData(noted)))).toEqual(noted);
+
+    const legacy = activityLogToData(log);
+    delete legacy.durationMinutes;
+    expect(rowToActivityLog(row('log-legacy', legacy)).durationMinutes).toBeNull();
   });
 
   test('round-trips an activity event with snapshots', () => {

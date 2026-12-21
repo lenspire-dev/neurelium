@@ -59,6 +59,15 @@ function requiredNumber(row: StoredRow, key: string): number {
   return value;
 }
 
+function nullableNumber(row: StoredRow, key: string): number | null {
+  const value = row[key];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`Appwrite row ${row.$id} has a non-number column "${key}".`);
+  }
+  return value;
+}
+
 export function rowToWorkspace(row: StoredRow): Workspace {
   const weekStartsOn = nullableString(row, 'weekStartsOn');
   const categoryOverrideMode = nullableString(row, 'categoryOverrideMode');
@@ -203,6 +212,7 @@ export function rowToActivityLog(row: StoredRow): ActivityLog {
     entryId: entryId === null ? null : asWeeklyPoolEntryId(entryId),
     completedDate: requiredString(row, 'completedDate'),
     note: nullableString(row, 'note'),
+    durationMinutes: nullableNumber(row, 'durationMinutes'),
     taskName: nullableString(row, 'taskName'),
     topicName: nullableString(row, 'topicName'),
     categoryName: nullableString(row, 'categoryName'),
@@ -217,6 +227,7 @@ export function activityLogToData(log: ActivityLog): RowData {
     entryId: log.entryId,
     completedDate: log.completedDate,
     note: log.note,
+    durationMinutes: log.durationMinutes ?? null,
     taskName: log.taskName,
     topicName: log.topicName,
     categoryName: log.categoryName,
