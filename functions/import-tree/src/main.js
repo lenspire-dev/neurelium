@@ -16,7 +16,13 @@ import {
   resolvePlan,
   resolveSubscriptionPlan
 } from './plans.js';
-import { canCreateRow, deleteRolesFor, updateRolesFor, WRITER_ROLES } from './permissions.js';
+import {
+  canCreateRow,
+  deleteRolesFor,
+  LEARNER_ACTIVITY_ACTIONS,
+  updateRolesFor,
+  WRITER_ROLES
+} from './permissions.js';
 
 const DATABASE_ID = process.env.APPWRITE_DATABASE_ID || 'neurelium';
 const TABLES = {
@@ -42,6 +48,8 @@ const CONTENT_TABLES = new Set([
 const INVITE_ROLES = new Set(['admin', 'member', 'learner', 'viewer']);
 const TASK_STATUSES = new Set(['todo', 'in_progress', 'done', 'skipped']);
 const CATEGORY_STATUSES = new Set(['todo', 'in_progress', 'done']);
+const WEEK_STARTS = new Set(['monday', 'sunday']);
+const OVERRIDE_MODES = new Set(['any', 'done_only']);
 const ACTIVITY_ACTIONS = new Set([
   'created',
   'updated',
@@ -83,63 +91,166 @@ const COLORS = new Set([
 ]);
 const DEFAULT_WEIGHT = 2;
 const BATCH_SIZE = 100;
+const MAX_DEPTH = 15;
+const MAX_ID_LENGTH = 64;
+const MAX_ENTITY_ID_LENGTH = 256;
+const MAX_NAME_LENGTH = 256;
+const MAX_CONTEXT_NAME_LENGTH = 512;
+const MAX_NOTE_LENGTH = 4000;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_URL_LENGTH = 2048;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-class AppError extends Error {
-  constructor(message, status = 400) {
+export class AppError extends Error {
+  constructor(message, status = 400, code = undefined, params = undefined) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.params = params;
   }
 }
 
-function text(value, path) {
+function text(value, path, maxLength = MAX_NAME_LENGTH) {
   if (typeof value !== 'string' || value.trim() === '') {
-    throw new AppError(`${path} must be a non-empty string.`);
+    throw new AppError(`${path} must be a non-empty string.`, 400, 'VALIDATION_ERROR');
   }
-  return value.trim();
+  const trimmed = value.trim();
+  if (trimmed.length > maxLength) {
+    throw new AppError(
+      `${path} must be at most ${maxLength} characters.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return trimmed;
 }
 
 function optionalText(value, path) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw new AppError(`${path} must be a string.`);
+  if (typeof value !== 'string') {
+    throw new AppError(`${path} must be a string.`, 400, 'VALIDATION_ERROR');
+  }
   const trimmed = value.trim();
   if (trimmed === '') return null;
-  if ([...trimmed].length > 16) throw new AppError(`${path} must be a short emoji.`);
+  if ([...trimmed].length > 16) {
+    throw new AppError(`${path} must be a short emoji.`, 400, 'VALIDATION_ERROR');
+  }
   return trimmed;
 }
 
-function nullableText(value, path) {
+function nullableText(value, path, maxLength = MAX_NOTE_LENGTH) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw new AppError(`${path} must be a string.`);
+  if (typeof value !== 'string') {
+    throw new AppError(`${path} must be a string.`, 400, 'VALIDATION_ERROR');
+  }
   const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
+  if (trimmed === '') return null;
+  if (trimmed.length > maxLength) {
+    throw new AppError(
+      `${path} must be at most ${maxLength} characters.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return trimmed;
 }
 
 function optionalId(value, path) {
   if (value === undefined || value === null || value === '') return null;
-  return text(value, path);
+  return text(value, path, MAX_ID_LENGTH);
 }
 
-function isoDate(value, path, optional = false) {
+export function validateEmail(value, path = 'email') {
+  const result = text(value, path, MAX_EMAIL_LENGTH);
+  if (!EMAIL_PATTERN.test(result)) {
+    throw new AppError(`${path} must be a valid email address.`, 400, 'INVALID_EMAIL');
+  }
+  return result;
+}
+
+function normalizedOrigin(url) {
+  if (url.origin && url.origin !== 'null') return url.origin;
+  return `${url.protocol}//${url.host}`;
+}
+
+export function validateRedirectUrl(value, path = 'redirectUrl') {
+  const raw = text(value, path, MAX_URL_LENGTH);
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new AppError('Invalid redirectUrl.', 400, 'INVALID_REDIRECT_URL');
+  }
+
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new AppError('Invalid redirectUrl.', 400, 'INVALID_REDIRECT_URL');
+  }
+
+  if (parsed.pathname !== '/accept-invite') {
+    throw new AppError('Invalid redirectUrl.', 400, 'INVALID_REDIRECT_URL');
+  }
+
+  const origin = normalizedOrigin(parsed);
+  const envOrigins = (process.env.APP_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  if (envOrigins.length > 0) {
+    const allowed = new Set(envOrigins.map((item) => item.replace(/\/+$/, '')));
+    if (!allowed.has(origin)) {
+      throw new AppError('Invalid redirectUrl.', 400, 'INVALID_REDIRECT_URL');
+    }
+    return parsed.toString();
+  }
+
+  const isHttps = parsed.protocol === 'https:';
+  const isTauri = parsed.protocol === 'tauri:';
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === 'tauri.localhost');
+
+  if (!isHttps && !isTauri && !isLocalHttp) {
+    throw new AppError('Invalid redirectUrl.', 400, 'INVALID_REDIRECT_URL');
+  }
+
+  return parsed.toString();
+}
+
+export function isoDate(value, path, optional = false) {
   if (optional && (value === undefined || value === null || value === '')) return null;
-  const result = text(value, path);
+  const result = text(value, path, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) {
-    throw new AppError(`${path} must be an ISO date.`);
+    throw new AppError(`${path} must be an ISO date.`, 400, 'VALIDATION_ERROR');
+  }
+  const [year, month, day] = result.split('-').map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw new AppError(`${path} must be a valid calendar date.`, 400, 'VALIDATION_ERROR');
   }
   return result;
 }
 
 function isoDateTime(value, path, optional = false) {
   if (optional && (value === undefined || value === null || value === '')) return null;
-  const result = text(value, path);
+  const result = text(value, path, 64);
   if (Number.isNaN(Date.parse(result))) {
-    throw new AppError(`${path} must be an ISO timestamp.`);
+    throw new AppError(`${path} must be an ISO timestamp.`, 400, 'VALIDATION_ERROR');
   }
   return result;
 }
 
 function enumText(value, path, allowed) {
-  const result = text(value, path);
-  if (!allowed.has(result)) throw new AppError(`${path} is not a supported value.`);
+  const result = text(value, path, 64);
+  if (!allowed.has(result)) {
+    throw new AppError(`${path} is not a supported value.`, 400, 'VALIDATION_ERROR');
+  }
   return result;
 }
 
@@ -157,14 +268,31 @@ function categoryStatus(value, path) {
 function rejectUnknownKeys(input, allowed, path) {
   for (const key of Object.keys(input)) {
     if (key === '$id' || key === '$permissions') continue;
-    if (!allowed.has(key)) throw new AppError(`${path}.${key} is not allowed.`);
+    if (!allowed.has(key)) {
+      throw new AppError(`${path}.${key} is not allowed.`, 400, 'VALIDATION_ERROR');
+    }
   }
 }
 
 function weight(value, path) {
   if (value === undefined) return DEFAULT_WEIGHT;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 5) {
-    throw new AppError(`${path} must be an integer from 1 to 5.`);
+    throw new AppError(
+      `${path} must be an integer from 1 to 5.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return value;
+}
+
+function dailyTargetPercent(value, path) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 100) {
+    throw new AppError(
+      `${path} must be an integer from 1 to 100.`,
+      400,
+      'VALIDATION_ERROR'
+    );
   }
   return value;
 }
@@ -172,97 +300,140 @@ function weight(value, path) {
 function color(value, path) {
   if (value === undefined || value === null || value === '') return null;
   if (!COLORS.has(value)) {
-    throw new AppError(`${path} must be a supported category color.`);
+    throw new AppError(
+      `${path} must be a supported category color.`,
+      400,
+      'VALIDATION_ERROR'
+    );
   }
   return value;
 }
 
 function list(value, path) {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) throw new AppError(`${path} must be an array.`);
+  if (!Array.isArray(value)) {
+    throw new AppError(`${path} must be an array.`, 400, 'VALIDATION_ERROR');
+  }
   return value;
 }
 
 function object(value, path) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new AppError(`${path} must be an object.`);
+    throw new AppError(`${path} must be an object.`, 400, 'VALIDATION_ERROR');
   }
   return value;
 }
 
-function parseTask(value, path) {
+function bumpRowCounter(counter, maxRows, plan) {
+  counter.rows += 1;
+  if (counter.rows > maxRows) {
+    throw new AppError(
+      `Import is limited to ${maxRows} rows.`,
+      403,
+      'PLAN_LIMIT_IMPORT_ROWS',
+      plan !== undefined ? { plan, limit: maxRows } : { limit: maxRows }
+    );
+  }
+}
+
+function parseTask(value, path, counter, maxRows, plan) {
+  bumpRowCounter(counter, maxRows, plan);
   const input = object(value, path);
   return {
-    title: text(input.title, `${path}.title`),
+    title: text(input.title, `${path}.title`, MAX_NAME_LENGTH),
     icon: optionalText(input.icon, `${path}.icon`),
     weight: weight(input.weight, `${path}.weight`)
   };
 }
 
-function parseTopic(value, path) {
+function parseTopic(value, path, counter, maxRows, plan) {
+  bumpRowCounter(counter, maxRows, plan);
   const input = object(value, path);
   return {
-    name: text(input.name, `${path}.name`),
+    name: text(input.name, `${path}.name`, MAX_NAME_LENGTH),
     tasks: list(input.tasks, `${path}.tasks`).map((task, index) =>
-      parseTask(task, `${path}.tasks[${index}]`)
+      parseTask(task, `${path}.tasks[${index}]`, counter, maxRows, plan)
     )
   };
 }
 
-function parseCategory(value, path) {
+export function parseCategory(
+  value,
+  path,
+  depth = 0,
+  counter = { rows: 0 },
+  maxRows = Infinity,
+  plan = undefined
+) {
+  if (depth > MAX_DEPTH) {
+    throw new AppError(
+      `Category tree cannot exceed depth ${MAX_DEPTH}.`,
+      400,
+      'IMPORT_MAX_DEPTH',
+      { maxDepth: MAX_DEPTH }
+    );
+  }
+  bumpRowCounter(counter, maxRows, plan);
   const input = object(value, path);
   return {
-    name: text(input.name, `${path}.name`),
+    name: text(input.name, `${path}.name`, MAX_NAME_LENGTH),
     icon: optionalText(input.icon, `${path}.icon`),
     color: color(input.color, `${path}.color`),
     weight: weight(input.weight, `${path}.weight`),
     topics: list(input.topics, `${path}.topics`).map((topic, index) =>
-      parseTopic(topic, `${path}.topics[${index}]`)
+      parseTopic(topic, `${path}.topics[${index}]`, counter, maxRows, plan)
     ),
     subcategories: list(input.subcategories, `${path}.subcategories`).map((child, index) =>
-      parseCategory(child, `${path}.subcategories[${index}]`)
+      parseCategory(child, `${path}.subcategories[${index}]`, depth + 1, counter, maxRows, plan)
     )
   };
 }
 
-function countTreeRows(node) {
-  const own = {
-    categories: 1,
-    topics: node.topics.length,
-    tasks: node.topics.reduce((total, topic) => total + topic.tasks.length, 0)
-  };
-  return node.subcategories.reduce(
-    (total, child) => {
-      const nested = countTreeRows(child);
-      return {
-        categories: total.categories + nested.categories,
-        topics: total.topics + nested.topics,
-        tasks: total.tasks + nested.tasks
-      };
-    },
-    own
-  );
+export function countTreeRows(node, depth = 0, counter = { rows: 0 }, maxRows = Infinity, plan = undefined) {
+  if (depth > MAX_DEPTH) {
+    throw new AppError(
+      `Category tree cannot exceed depth ${MAX_DEPTH}.`,
+      400,
+      'IMPORT_MAX_DEPTH',
+      { maxDepth: MAX_DEPTH }
+    );
+  }
+  bumpRowCounter(counter, maxRows, plan);
+  let topics = 0;
+  let tasks = 0;
+  for (const topic of node.topics) {
+    bumpRowCounter(counter, maxRows, plan);
+    topics += 1;
+    for (let i = 0; i < topic.tasks.length; i += 1) {
+      bumpRowCounter(counter, maxRows, plan);
+      tasks += 1;
+    }
+  }
+  const total = { categories: 1, topics, tasks };
+  for (const child of node.subcategories) {
+    const nested = countTreeRows(child, depth + 1, counter, maxRows, plan);
+    total.categories += nested.categories;
+    total.topics += nested.topics;
+    total.tasks += nested.tasks;
+  }
+  return total;
 }
 
-function contentPermissions(userId, workspaceId, tableId) {
+export function contentPermissions(workspaceId, tableId) {
+  if (tableId === TABLES.activityEvents) {
+    return [Permission.read(Role.team(workspaceId))];
+  }
   return [
-    Permission.read(Role.user(userId)),
-    Permission.update(Role.user(userId)),
-    Permission.delete(Role.user(userId)),
     Permission.read(Role.team(workspaceId)),
     ...updateRolesFor(tableId).map((role) => Permission.update(Role.team(workspaceId, role))),
     ...deleteRolesFor(tableId).map((role) => Permission.delete(Role.team(workspaceId, role)))
   ];
 }
 
-function workspacePermissions(userId, workspaceId) {
+export function workspacePermissions(workspaceId) {
   return [
-    Permission.read(Role.user(userId)),
-    Permission.update(Role.user(userId)),
-    Permission.delete(Role.user(userId)),
     Permission.read(Role.team(workspaceId)),
     Permission.update(Role.team(workspaceId, 'owner')),
-    Permission.update(Role.team(workspaceId, 'admin')),
     Permission.delete(Role.team(workspaceId, 'owner'))
   ];
 }
@@ -336,16 +507,56 @@ async function loadWorkspace(userTables, workspaceId) {
       tableId: TABLES.workspaces,
       rowId: workspaceId
     });
-  } catch {
-    throw new AppError('Workspace not found.', 404);
+  } catch (failure) {
+    if (failure?.code === 404 || failure?.code === 401) {
+      throw new AppError('Workspace not found.', 404, 'WORKSPACE_NOT_FOUND');
+    }
+    throw failure;
   }
+}
+
+async function loadMembership(adminTeams, workspaceId, membershipId) {
+  try {
+    return await adminTeams.getMembership({ teamId: workspaceId, membershipId });
+  } catch (failure) {
+    if (failure?.code === 404) {
+      throw new AppError('Membership not found.', 404, 'MEMBERSHIP_NOT_FOUND');
+    }
+    throw failure;
+  }
+}
+
+function requireOwner(workspace, userId, message) {
+  if (workspace.ownerId !== userId) {
+    throw new AppError(message, 403, 'OWNER_REQUIRED');
+  }
+}
+
+async function requireMemberManager(adminTeams, userId, workspace, message) {
+  const actorRole = await workspaceRole(
+    adminTeams,
+    userId,
+    workspace.$id,
+    workspace.ownerId
+  );
+  if (actorRole !== 'owner' && actorRole !== 'admin') {
+    throw new AppError(message, 403, 'FORBIDDEN');
+  }
+  return actorRole;
 }
 
 async function requireWriterRole(adminTeams, userId, workspace) {
   const role = await workspaceRole(adminTeams, userId, workspace.$id, workspace.ownerId);
   if (role === null || !WRITER_ROLES.has(role)) {
-    throw new AppError('You cannot create content in this workspace.', 403);
+    throw new AppError('You cannot create content in this workspace.', 403, 'FORBIDDEN');
   }
+}
+
+function isOwnerMembership(membership, ownerId) {
+  return (
+    membership.userId === ownerId ||
+    (Array.isArray(membership.roles) && membership.roles.includes('owner'))
+  );
 }
 
 async function assertOwnedWorkspaceLimit(tables, users, ownerId) {
@@ -356,7 +567,9 @@ async function assertOwnedWorkspaceLimit(tables, users, ownerId) {
   if (count >= limits.ownedWorkspaces) {
     throw new AppError(
       `${planName(plan)} plan allows ${plural(limits.ownedWorkspaces, 'workspace')}.`,
-      403
+      403,
+      'PLAN_LIMIT_WORKSPACES',
+      { plan, limit: limits.ownedWorkspaces }
     );
   }
 }
@@ -370,7 +583,9 @@ async function assertTaskCapacity(tables, users, workspaceId, ownerId, incoming 
   if (count + incoming > limits.tasksPerWorkspace) {
     throw new AppError(
       `${planName(plan)} plan allows ${limits.tasksPerWorkspace} tasks per workspace.`,
-      403
+      403,
+      'PLAN_LIMIT_TASKS',
+      { plan, limit: limits.tasksPerWorkspace }
     );
   }
 }
@@ -385,7 +600,9 @@ async function assertMilestoneCapacity(tables, users, workspaceId, ownerId) {
   if (count >= limits.activeMilestonesPerWorkspace) {
     throw new AppError(
       `${planName(plan)} plan allows ${limits.activeMilestonesPerWorkspace} active milestones per workspace.`,
-      403
+      403,
+      'PLAN_LIMIT_MILESTONES',
+      { plan, limit: limits.activeMilestonesPerWorkspace }
     );
   }
 }
@@ -413,33 +630,70 @@ async function assertImportQuota(tables, users, ownerId) {
     const window = limits.treeImportWindow === 'month' ? 'this month' : 'in total';
     throw new AppError(
       `${planName(plan)} plan allows ${plural(limits.treeImports, 'tree import')} ${window}.`,
-      403
+      403,
+      'PLAN_LIMIT_IMPORTS',
+      { plan, limit: limits.treeImports, window: limits.treeImportWindow }
+    );
+  }
+}
+
+async function assertMemberCapacity(tables, adminTeams, adminUsers, workspaceId, ownerId, replacingExisting = false) {
+  const { plan, limits } = await readPlan(tables, adminUsers, ownerId);
+  const memberships = await adminTeams.listMemberships({
+    teamId: workspaceId,
+    queries: [Query.limit(1)]
+  });
+  const effectiveTotal = replacingExisting ? Math.max(0, memberships.total - 1) : memberships.total;
+  if (effectiveTotal >= limits.membersPerWorkspace) {
+    throw new AppError(
+      `${planName(plan)} plan allows ${plural(limits.membersPerWorkspace, 'member')} per workspace.`,
+      403,
+      'PLAN_LIMIT_MEMBERS',
+      { plan, limit: limits.membersPerWorkspace }
     );
   }
 }
 
 async function importTree(context, body) {
   const { actor, userId, tables, userTables, adminTeams, adminUsers } = context;
-  const workspaceId = text(body.workspaceId, 'workspaceId');
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
   const workspace = await loadWorkspace(userTables, workspaceId);
   await requireWriterRole(adminTeams, userId, workspace);
   await assertImportQuota(tables, adminUsers, workspace.ownerId);
 
-  const { limits } = await readPlan(tables, adminUsers, workspace.ownerId);
-  const tree = parseCategory(body.tree, 'category');
-  const incoming = countTreeRows(tree);
-  if (incoming.categories + incoming.topics + incoming.tasks > limits.maxRowsPerImport) {
-    throw new AppError(`Import is limited to ${limits.maxRowsPerImport} rows.`);
-  }
+  const { plan, limits } = await readPlan(tables, adminUsers, workspace.ownerId);
+  const tree = parseCategory(
+    body.tree,
+    'category',
+    0,
+    { rows: 0 },
+    limits.maxRowsPerImport,
+    plan
+  );
+  countTreeRows(tree, 0, { rows: 0 }, limits.maxRowsPerImport, plan);
+
   const now = new Date().toISOString();
   const rows = { categories: [], topics: [], tasks: [] };
-  const rowPermissions = contentPermissions(userId, workspaceId, TABLES.categories);
+  const categoryPermissions = contentPermissions(workspaceId, TABLES.categories);
+  const topicPermissions = contentPermissions(workspaceId, TABLES.topics);
+  const taskPermissions = contentPermissions(workspaceId, TABLES.tasks);
+  const eventPermissions = contentPermissions(workspaceId, TABLES.activityEvents);
+  const created = { rows: 0 };
 
-  function createNode(node, parentId) {
+  function createNode(node, parentId, depth = 0) {
+    if (depth > MAX_DEPTH) {
+      throw new AppError(
+        `Category tree cannot exceed depth ${MAX_DEPTH}.`,
+        400,
+        'IMPORT_MAX_DEPTH',
+        { maxDepth: MAX_DEPTH }
+      );
+    }
+    bumpRowCounter(created, limits.maxRowsPerImport, plan);
     const categoryId = ID.unique();
     rows.categories.push({
       $id: categoryId,
-      $permissions: rowPermissions,
+      $permissions: categoryPermissions,
       workspaceId,
       parentId,
       name: node.name,
@@ -452,10 +706,11 @@ async function importTree(context, body) {
     });
 
     for (const item of node.topics) {
+      bumpRowCounter(created, limits.maxRowsPerImport, plan);
       const topicId = ID.unique();
       rows.topics.push({
         $id: topicId,
-        $permissions: rowPermissions,
+        $permissions: topicPermissions,
         workspaceId,
         categoryId,
         name: item.name,
@@ -463,9 +718,10 @@ async function importTree(context, body) {
         updatedAt: now
       });
       for (const task of item.tasks) {
+        bumpRowCounter(created, limits.maxRowsPerImport, plan);
         rows.tasks.push({
           $id: ID.unique(),
-          $permissions: rowPermissions,
+          $permissions: taskPermissions,
           workspaceId,
           topicId,
           title: task.title,
@@ -479,17 +735,17 @@ async function importTree(context, body) {
         });
       }
     }
-    for (const child of node.subcategories) createNode(child, categoryId);
+    for (const child of node.subcategories) createNode(child, categoryId, depth + 1);
   }
 
-  createNode(tree, null);
+  createNode(tree, null, 0);
   await assertTaskCapacity(tables, adminUsers, workspaceId, workspace.ownerId, rows.tasks.length);
 
   const detail = `${rows.categories.length} categories · ${rows.topics.length} topics · ${rows.tasks.length} tasks`;
   rows.activityEvents = [
     {
       $id: ID.unique(),
-      $permissions: rowPermissions,
+      $permissions: eventPermissions,
       workspaceId,
       actorId: userId,
       actorName: actor.name || actor.email || 'Unknown member',
@@ -532,17 +788,25 @@ async function importTree(context, body) {
 
 async function createRow(context, body) {
   const { userId, actor, tables, userTables, adminTeams, adminUsers } = context;
-  const tableId = text(body.tableId, 'tableId');
+  const tableId = text(body.tableId, 'tableId', 64);
   if (!CONTENT_TABLES.has(tableId)) {
-    throw new AppError('This row cannot be created through this function.');
+    throw new AppError(
+      'This row cannot be created through this function.',
+      400,
+      'VALIDATION_ERROR'
+    );
   }
-  const rowId = text(body.rowId, 'rowId');
+  const rowId = text(body.rowId, 'rowId', MAX_ID_LENGTH);
   const input = object(body.data, 'data');
-  const workspaceId = text(input.workspaceId, 'data.workspaceId');
+  const workspaceId = text(input.workspaceId, 'data.workspaceId', MAX_ID_LENGTH);
   const workspace = await loadWorkspace(userTables, workspaceId);
   const role = await workspaceRole(adminTeams, userId, workspace.$id, workspace.ownerId);
   if (role === null || !canCreateRow(role, tableId)) {
-    throw new AppError('You cannot create this content in this workspace.', 403);
+    throw new AppError(
+      'You cannot create this content in this workspace.',
+      403,
+      'FORBIDDEN'
+    );
   }
 
   if (tableId === TABLES.tasks) {
@@ -551,21 +815,20 @@ async function createRow(context, body) {
     await assertMilestoneCapacity(tables, adminUsers, workspaceId, workspace.ownerId);
   }
 
-  const data = await sanitizeRow(tables, tableId, input, workspaceId, userId, actor);
+  const data = await sanitizeRow(tables, tableId, input, workspaceId, userId, actor, role);
   const row = await tables.createRow({
     databaseId: DATABASE_ID,
     tableId,
     rowId,
     data,
-    permissions: contentPermissions(userId, workspaceId, tableId)
+    permissions: contentPermissions(workspaceId, tableId)
   });
   return { row };
 }
 
-async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
+async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, role) {
   const base = { workspaceId };
-  const createdAt = () => isoDateTime(input.createdAt, 'data.createdAt');
-  const updatedAt = () => isoDateTime(input.updatedAt, 'data.updatedAt');
+  const now = new Date().toISOString();
 
   switch (tableId) {
     case TABLES.categories: {
@@ -591,13 +854,13 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
       return {
         ...base,
         parentId,
-        name: text(input.name, 'data.name'),
+        name: text(input.name, 'data.name', MAX_NAME_LENGTH),
         icon: optionalText(input.icon, 'data.icon'),
         color: color(input.color, 'data.color'),
         importanceWeight: weight(input.importanceWeight, 'data.importanceWeight'),
         statusOverride: categoryStatus(input.statusOverride, 'data.statusOverride'),
-        createdAt: createdAt(),
-        updatedAt: updatedAt()
+        createdAt: now,
+        updatedAt: now
       };
     }
     case TABLES.topics: {
@@ -606,14 +869,14 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         new Set(['workspaceId', 'categoryId', 'name', 'createdAt', 'updatedAt']),
         'data'
       );
-      const categoryId = text(input.categoryId, 'data.categoryId');
+      const categoryId = text(input.categoryId, 'data.categoryId', MAX_ID_LENGTH);
       await requireScopedRow(tables, TABLES.categories, categoryId, workspaceId, 'Category');
       return {
         ...base,
         categoryId,
-        name: text(input.name, 'data.name'),
-        createdAt: createdAt(),
-        updatedAt: updatedAt()
+        name: text(input.name, 'data.name', MAX_NAME_LENGTH),
+        createdAt: now,
+        updatedAt: now
       };
     }
     case TABLES.tasks: {
@@ -633,19 +896,19 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         ]),
         'data'
       );
-      const topicId = text(input.topicId, 'data.topicId');
+      const topicId = text(input.topicId, 'data.topicId', MAX_ID_LENGTH);
       await requireScopedRow(tables, TABLES.topics, topicId, workspaceId, 'Topic');
       return {
         ...base,
         topicId,
-        title: text(input.title, 'data.title'),
+        title: text(input.title, 'data.title', MAX_NAME_LENGTH),
         icon: optionalText(input.icon, 'data.icon'),
         taskWeight: weight(input.taskWeight, 'data.taskWeight'),
         status: status(input.status, 'data.status'),
         statusChangedAt: isoDateTime(input.statusChangedAt, 'data.statusChangedAt', true),
         doneDate: isoDate(input.doneDate, 'data.doneDate', true),
-        createdAt: createdAt(),
-        updatedAt: updatedAt()
+        createdAt: now,
+        updatedAt: now
       };
     }
     case TABLES.weeklyPoolEntries: {
@@ -661,7 +924,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         ]),
         'data'
       );
-      const taskId = text(input.taskId, 'data.taskId');
+      const taskId = text(input.taskId, 'data.taskId', MAX_ID_LENGTH);
       await requireScopedRow(tables, TABLES.tasks, taskId, workspaceId, 'Task');
       return {
         ...base,
@@ -669,7 +932,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         weekStart: isoDate(input.weekStart, 'data.weekStart'),
         status: status(input.status, 'data.status'),
         completedDate: isoDate(input.completedDate, 'data.completedDate', true),
-        createdAt: createdAt()
+        createdAt: now
       };
     }
     case TABLES.activityLogs: {
@@ -688,7 +951,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         ]),
         'data'
       );
-      const taskId = text(input.taskId, 'data.taskId');
+      const taskId = text(input.taskId, 'data.taskId', MAX_ID_LENGTH);
       await requireScopedRow(tables, TABLES.tasks, taskId, workspaceId, 'Task');
       const entryId = optionalId(input.entryId, 'data.entryId');
       if (entryId !== null) {
@@ -705,11 +968,11 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         taskId,
         entryId,
         completedDate: isoDate(input.completedDate, 'data.completedDate'),
-        note: nullableText(input.note, 'data.note'),
-        taskName: nullableText(input.taskName, 'data.taskName'),
-        topicName: nullableText(input.topicName, 'data.topicName'),
-        categoryName: nullableText(input.categoryName, 'data.categoryName'),
-        createdAt: createdAt()
+        note: nullableText(input.note, 'data.note', MAX_NOTE_LENGTH),
+        taskName: nullableText(input.taskName, 'data.taskName', MAX_NAME_LENGTH),
+        topicName: nullableText(input.topicName, 'data.topicName', MAX_NAME_LENGTH),
+        categoryName: nullableText(input.categoryName, 'data.categoryName', MAX_NAME_LENGTH),
+        createdAt: now
       };
     }
     case TABLES.activityEvents: {
@@ -729,17 +992,32 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         ]),
         'data'
       );
+      const action = enumText(input.action, 'data.action', ACTIVITY_ACTIONS);
+      if (action === 'imported') {
+        throw new AppError(
+          'Import activity events cannot be created directly.',
+          403,
+          'FORBIDDEN_ACTIVITY_ACTION'
+        );
+      }
+      if (role === 'learner' && !LEARNER_ACTIVITY_ACTIONS.has(action)) {
+        throw new AppError(
+          'Learners cannot record this activity action.',
+          403,
+          'FORBIDDEN_ACTIVITY_ACTION'
+        );
+      }
       return {
         ...base,
         actorId: userId,
         actorName: actor.name || actor.email || 'Unknown member',
-        action: enumText(input.action, 'data.action', ACTIVITY_ACTIONS),
+        action,
         entityType: enumText(input.entityType, 'data.entityType', ACTIVITY_ENTITY_TYPES),
-        entityId: text(input.entityId, 'data.entityId'),
-        entityName: text(input.entityName, 'data.entityName'),
-        contextName: nullableText(input.contextName, 'data.contextName'),
-        detail: nullableText(input.detail, 'data.detail'),
-        createdAt: createdAt()
+        entityId: text(input.entityId, 'data.entityId', MAX_ENTITY_ID_LENGTH),
+        entityName: text(input.entityName, 'data.entityName', MAX_NAME_LENGTH),
+        contextName: nullableText(input.contextName, 'data.contextName', MAX_CONTEXT_NAME_LENGTH),
+        detail: nullableText(input.detail, 'data.detail', MAX_NOTE_LENGTH),
+        createdAt: now
       };
     }
     case TABLES.milestones: {
@@ -758,7 +1036,7 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
         'data'
       );
       const scopeKind = enumText(input.scopeKind, 'data.scopeKind', MILESTONE_SCOPE_KINDS);
-      const scopeId = text(input.scopeId, 'data.scopeId');
+      const scopeId = text(input.scopeId, 'data.scopeId', MAX_ID_LENGTH);
       await requireScopedRow(
         tables,
         scopeKind === 'category' ? TABLES.categories : TABLES.topics,
@@ -768,23 +1046,31 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor) {
       );
       return {
         ...base,
-        title: text(input.title, 'data.title'),
+        title: text(input.title, 'data.title', MAX_NAME_LENGTH),
         scopeKind,
         scopeId,
         targetPercentage: percentage(input.targetPercentage, 'data.targetPercentage'),
         dueDate: isoDate(input.dueDate, 'data.dueDate'),
-        createdAt: createdAt(),
-        updatedAt: updatedAt()
+        createdAt: now,
+        updatedAt: now
       };
     }
     default:
-      throw new AppError('This row cannot be created through this function.');
+      throw new AppError(
+        'This row cannot be created through this function.',
+        400,
+        'VALIDATION_ERROR'
+      );
   }
 }
 
 function percentage(value, path) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 100) {
-    throw new AppError(`${path} must be a number greater than 0 and at most 100.`);
+    throw new AppError(
+      `${path} must be a number greater than 0 and at most 100.`,
+      400,
+      'VALIDATION_ERROR'
+    );
   }
   return value;
 }
@@ -794,20 +1080,84 @@ async function requireScopedRow(tables, tableId, rowId, workspaceId, label) {
   try {
     row = await tables.getRow({ databaseId: DATABASE_ID, tableId, rowId });
   } catch (error) {
-    if (error?.code === 404) throw new AppError(`${label} not found.`);
+    if (error?.code === 404) {
+      throw new AppError(`${label} not found.`, 404, 'NOT_FOUND');
+    }
     throw error;
   }
   if (row.workspaceId !== workspaceId) {
-    throw new AppError(`${label} does not belong to this workspace.`);
+    throw new AppError(
+      `${label} does not belong to this workspace.`,
+      403,
+      'WORKSPACE_SCOPE_MISMATCH'
+    );
   }
   return row;
 }
 
+async function recordTaskProgress(context, body) {
+  const { userId, tables, userTables, adminTeams } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const taskId = text(body.taskId, 'taskId', MAX_ID_LENGTH);
+  const nextStatus = enumText(body.status, 'status', TASK_STATUSES);
+  const nextDoneDate = isoDate(body.doneDate, 'doneDate', true);
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  const role = await workspaceRole(adminTeams, userId, workspaceId, workspace.ownerId);
+  if (role === null || role === 'viewer') {
+    throw new AppError(
+      'You cannot record task progress in this workspace.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  await requireScopedRow(tables, TABLES.tasks, taskId, workspaceId, 'Task');
+
+  const now = new Date().toISOString();
+  const row = await tables.updateRow({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.tasks,
+    rowId: taskId,
+    data: {
+      status: nextStatus,
+      statusChangedAt: now,
+      doneDate: nextDoneDate,
+      updatedAt: now
+    }
+  });
+  return { row };
+}
+
 async function createWorkspace(context, body) {
   const { userId, tables, adminUsers, userTeams } = context;
-  const workspaceId = text(body.workspaceId, 'workspaceId');
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
   const input = object(body.data, 'data');
-  const name = text(input.name, 'data.name');
+  rejectUnknownKeys(
+    input,
+    new Set([
+      'name',
+      'weekStartsOn',
+      'categoryOverrideMode',
+      'dailyTargetPercent',
+      'createdAt',
+      'updatedAt'
+    ]),
+    'data'
+  );
+  const name = text(input.name, 'data.name', MAX_NAME_LENGTH);
+  const weekStartsOn =
+    input.weekStartsOn === undefined || input.weekStartsOn === null
+      ? 'monday'
+      : enumText(input.weekStartsOn, 'data.weekStartsOn', WEEK_STARTS);
+  const categoryOverrideMode =
+    input.categoryOverrideMode === undefined || input.categoryOverrideMode === null
+      ? 'any'
+      : enumText(input.categoryOverrideMode, 'data.categoryOverrideMode', OVERRIDE_MODES);
+  const targetPercent =
+    input.dailyTargetPercent === undefined || input.dailyTargetPercent === null
+      ? 15
+      : dailyTargetPercent(input.dailyTargetPercent, 'data.dailyTargetPercent');
 
   await assertOwnedWorkspaceLimit(tables, adminUsers, userId);
 
@@ -815,17 +1165,16 @@ async function createWorkspace(context, body) {
   const data = {
     name,
     ownerId: userId,
-    weekStartsOn: input.weekStartsOn === 'sunday' ? 'sunday' : 'monday',
-    categoryOverrideMode: input.categoryOverrideMode === 'done_only' ? 'done_only' : 'any',
-    dailyTargetPercent: 15,
+    weekStartsOn,
+    categoryOverrideMode,
+    dailyTargetPercent: targetPercent,
     createdAt: now,
     updatedAt: now
   };
 
   await userTeams.create({
     teamId: workspaceId,
-    name,
-    roles: ['admin', 'member', 'viewer']
+    name
   });
 
   try {
@@ -834,7 +1183,7 @@ async function createWorkspace(context, body) {
       tableId: TABLES.workspaces,
       rowId: workspaceId,
       data,
-      permissions: workspacePermissions(userId, workspaceId)
+      permissions: workspacePermissions(workspaceId)
     });
     return { row };
   } catch (failure) {
@@ -843,56 +1192,414 @@ async function createWorkspace(context, body) {
   }
 }
 
-async function inviteMember(context, body) {
-  const { tables, adminTeams, adminUsers, userTeams } = context;
-  const workspaceId = text(body.workspaceId, 'workspaceId');
-  const email = text(body.email, 'email');
-  const role = text(body.role, 'role');
-  if (!INVITE_ROLES.has(role)) throw new AppError('Invalid member role.');
-  const redirectUrl = text(body.redirectUrl, 'redirectUrl');
-
-  const workspace = await loadWorkspace(context.userTables, workspaceId);
-  const actorRole = await workspaceRole(
-    adminTeams,
-    context.userId,
-    workspaceId,
-    workspace.ownerId
+async function updateWorkspace(context, body) {
+  const { userId, tables, userTables, adminTeams } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const input = object(body.data, 'data');
+  rejectUnknownKeys(
+    input,
+    new Set(['name', 'weekStartsOn', 'categoryOverrideMode', 'dailyTargetPercent']),
+    'data'
   );
-  if (actorRole !== 'owner' && actorRole !== 'admin') {
-    throw new AppError('You cannot invite members to this workspace.', 403);
-  }
 
-  const { plan, limits } = await readPlan(tables, adminUsers, workspace.ownerId);
-  const memberships = await adminTeams.listMemberships({
-    teamId: workspaceId,
-    queries: [Query.limit(1)]
-  });
-  if (memberships.total >= limits.membersPerWorkspace) {
-    throw new AppError(
-      `${planName(plan)} plan allows ${plural(limits.membersPerWorkspace, 'member')} per workspace.`,
-      403
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  requireOwner(workspace, userId, 'Only the workspace owner can update settings.');
+
+  const patch = {};
+  if (input.name !== undefined) {
+    patch.name = text(input.name, 'data.name', MAX_NAME_LENGTH);
+  }
+  if (input.weekStartsOn !== undefined) {
+    patch.weekStartsOn = enumText(input.weekStartsOn, 'data.weekStartsOn', WEEK_STARTS);
+  }
+  if (input.categoryOverrideMode !== undefined) {
+    patch.categoryOverrideMode = enumText(
+      input.categoryOverrideMode,
+      'data.categoryOverrideMode',
+      OVERRIDE_MODES
+    );
+  }
+  if (input.dailyTargetPercent !== undefined) {
+    patch.dailyTargetPercent = dailyTargetPercent(
+      input.dailyTargetPercent,
+      'data.dailyTargetPercent'
     );
   }
 
-  await userTeams.createMembership({
+  if (Object.keys(patch).length === 0) {
+    throw new AppError('No workspace fields to update.', 400, 'VALIDATION_ERROR');
+  }
+
+  patch.updatedAt = new Date().toISOString();
+
+  const row = await tables.updateRow({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.workspaces,
+    rowId: workspaceId,
+    data: patch,
+    permissions: workspacePermissions(workspaceId)
+  });
+
+  if (patch.name !== undefined && typeof adminTeams.updateName === 'function') {
+    await adminTeams.updateName({ teamId: workspaceId, name: patch.name });
+  }
+
+  return { row };
+}
+
+async function transferOwnership(context, body) {
+  const { userId, tables, userTables, adminTeams, adminUsers } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const newOwnerId = text(body.newOwnerId, 'newOwnerId', MAX_ID_LENGTH);
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  requireOwner(workspace, userId, 'Only the workspace owner can transfer ownership.');
+
+  if (newOwnerId === workspace.ownerId) {
+    throw new AppError('Target user is already the owner.', 400, 'VALIDATION_ERROR');
+  }
+
+  const targetPage = await adminTeams.listMemberships({
+    teamId: workspaceId,
+    queries: [Query.equal('userId', newOwnerId), Query.limit(1)]
+  });
+  const targetMembership = targetPage.memberships[0];
+  if (targetMembership === undefined || !targetMembership.confirm) {
+    throw new AppError(
+      'New owner must be a confirmed member of this workspace.',
+      400,
+      'INVALID_TRANSFER_TARGET'
+    );
+  }
+
+  await assertOwnedWorkspaceLimit(tables, adminUsers, newOwnerId);
+
+  const currentPage = await adminTeams.listMemberships({
+    teamId: workspaceId,
+    queries: [Query.equal('userId', userId), Query.limit(1)]
+  });
+  const currentMembership = currentPage.memberships[0];
+  const previousTargetRoles = Array.isArray(targetMembership.roles)
+    ? [...targetMembership.roles]
+    : ['member'];
+  const previousCurrentRoles =
+    currentMembership !== undefined && Array.isArray(currentMembership.roles)
+      ? [...currentMembership.roles]
+      : ['owner'];
+
+  await adminTeams.updateMembership({
+    teamId: workspaceId,
+    membershipId: targetMembership.$id,
+    roles: ['owner']
+  });
+
+  if (currentMembership !== undefined) {
+    try {
+      await adminTeams.updateMembership({
+        teamId: workspaceId,
+        membershipId: currentMembership.$id,
+        roles: ['admin']
+      });
+    } catch (failure) {
+      await adminTeams
+        .updateMembership({
+          teamId: workspaceId,
+          membershipId: targetMembership.$id,
+          roles: previousTargetRoles
+        })
+        .catch(() => {});
+      throw failure;
+    }
+  }
+
+  try {
+    const row = await tables.updateRow({
+      databaseId: DATABASE_ID,
+      tableId: TABLES.workspaces,
+      rowId: workspaceId,
+      data: {
+        ownerId: newOwnerId,
+        updatedAt: new Date().toISOString()
+      },
+      permissions: workspacePermissions(workspaceId)
+    });
+    return { row };
+  } catch (failure) {
+    await adminTeams
+      .updateMembership({
+        teamId: workspaceId,
+        membershipId: targetMembership.$id,
+        roles: previousTargetRoles
+      })
+      .catch(() => {});
+    if (currentMembership !== undefined) {
+      await adminTeams
+        .updateMembership({
+          teamId: workspaceId,
+          membershipId: currentMembership.$id,
+          roles: previousCurrentRoles
+        })
+        .catch(() => {});
+    }
+    throw failure;
+  }
+}
+
+async function deleteAllWorkspaceRows(tables, tableId, workspaceId) {
+  while (true) {
+    const page = await tables.listRows({
+      databaseId: DATABASE_ID,
+      tableId,
+      queries: [
+        Query.equal('workspaceId', workspaceId),
+        Query.orderAsc('$id'),
+        Query.limit(BATCH_SIZE)
+      ]
+    });
+    if (page.rows.length === 0) break;
+    for (const row of page.rows) {
+      await tables.deleteRow({
+        databaseId: DATABASE_ID,
+        tableId,
+        rowId: row.$id
+      });
+    }
+    if (page.rows.length < BATCH_SIZE) break;
+  }
+}
+
+async function deleteWorkspace(context, body) {
+  const { userId, tables, userTables, adminTeams } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  requireOwner(workspace, userId, 'Only the workspace owner can delete this workspace.');
+
+  for (const tableId of CONTENT_TABLES) {
+    await deleteAllWorkspaceRows(tables, tableId, workspaceId);
+  }
+
+  await tables.deleteRow({
+    databaseId: DATABASE_ID,
+    tableId: TABLES.workspaces,
+    rowId: workspaceId
+  });
+
+  try {
+    await adminTeams.delete({ teamId: workspaceId });
+  } catch (failure) {
+    if (failure?.code !== 404) throw failure;
+  }
+}
+
+async function inviteMember(context, body) {
+  const { tables, userTables, adminTeams, adminUsers, userId } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const email = validateEmail(body.email, 'email');
+  const role = text(body.role, 'role', 32);
+  if (!INVITE_ROLES.has(role)) {
+    throw new AppError('Invalid member role.', 400, 'INVALID_ROLE');
+  }
+  const redirectUrl = validateRedirectUrl(body.redirectUrl, 'redirectUrl');
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  await requireMemberManager(
+    adminTeams,
+    userId,
+    workspace,
+    'You cannot invite members to this workspace.'
+  );
+
+  await assertMemberCapacity(
+    tables,
+    adminTeams,
+    adminUsers,
+    workspaceId,
+    workspace.ownerId
+  );
+
+  await adminTeams.createMembership({
     teamId: workspaceId,
     roles: [role],
-    email: email.trim(),
+    email,
     url: redirectUrl
   });
+}
+
+async function updateMemberRole(context, body) {
+  const { userTables, adminTeams, userId } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const membershipId = text(body.membershipId, 'membershipId', MAX_ID_LENGTH);
+  const role = text(body.role, 'role', 32);
+
+  if (role === 'owner') {
+    throw new AppError(
+      'Use transferOwnership to assign the owner role.',
+      403,
+      'CANNOT_ASSIGN_OWNER'
+    );
+  }
+  if (!INVITE_ROLES.has(role)) {
+    throw new AppError('Invalid member role.', 400, 'INVALID_ROLE');
+  }
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  await requireMemberManager(
+    adminTeams,
+    userId,
+    workspace,
+    'You cannot manage members in this workspace.'
+  );
+
+  const membership = await loadMembership(adminTeams, workspaceId, membershipId);
+  if (isOwnerMembership(membership, workspace.ownerId)) {
+    throw new AppError(
+      'The workspace owner role cannot be modified.',
+      403,
+      'CANNOT_MODIFY_OWNER'
+    );
+  }
+
+  await adminTeams.updateMembership({
+    teamId: workspaceId,
+    membershipId,
+    roles: [role]
+  });
+}
+
+async function removeMember(context, body) {
+  const { userTables, adminTeams, userId } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const membershipId = text(body.membershipId, 'membershipId', MAX_ID_LENGTH);
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  await requireMemberManager(
+    adminTeams,
+    userId,
+    workspace,
+    'You cannot remove members from this workspace.'
+  );
+
+  const membership = await loadMembership(adminTeams, workspaceId, membershipId);
+  if (isOwnerMembership(membership, workspace.ownerId)) {
+    throw new AppError(
+      'The workspace owner cannot be removed.',
+      403,
+      'CANNOT_REMOVE_OWNER'
+    );
+  }
+
+  await adminTeams.deleteMembership({ teamId: workspaceId, membershipId });
+}
+
+async function resendInvite(context, body) {
+  const { tables, userTables, adminTeams, adminUsers, userId } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+  const membershipId = text(body.membershipId, 'membershipId', MAX_ID_LENGTH);
+  const email = validateEmail(body.email, 'email');
+  const role = text(body.role, 'role', 32);
+  if (!INVITE_ROLES.has(role)) {
+    throw new AppError('Invalid member role.', 400, 'INVALID_ROLE');
+  }
+  const redirectUrl = validateRedirectUrl(body.redirectUrl, 'redirectUrl');
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  await requireMemberManager(
+    adminTeams,
+    userId,
+    workspace,
+    'You cannot invite members to this workspace.'
+  );
+
+  const membership = await loadMembership(adminTeams, workspaceId, membershipId);
+  if (isOwnerMembership(membership, workspace.ownerId)) {
+    throw new AppError(
+      'Cannot resend an invitation for the workspace owner.',
+      403,
+      'CANNOT_MODIFY_OWNER'
+    );
+  }
+  if (membership.confirm === true) {
+    throw new AppError(
+      'This member has already accepted the invitation.',
+      400,
+      'INVITE_ALREADY_ACCEPTED'
+    );
+  }
+
+  await assertMemberCapacity(
+    tables,
+    adminTeams,
+    adminUsers,
+    workspaceId,
+    workspace.ownerId,
+    true
+  );
+
+  await adminTeams.deleteMembership({ teamId: workspaceId, membershipId });
+  await adminTeams.createMembership({
+    teamId: workspaceId,
+    roles: [role],
+    email,
+    url: redirectUrl
+  });
+}
+
+export async function handleAction(context, body) {
+  const action = typeof body.action === 'string' ? body.action : 'import';
+
+  switch (action) {
+    case 'import':
+      return await importTree(context, body);
+    case 'createRow':
+      return await createRow(context, body);
+    case 'recordTaskProgress':
+      return await recordTaskProgress(context, body);
+    case 'createWorkspace':
+      return await createWorkspace(context, body);
+    case 'updateWorkspace':
+      return await updateWorkspace(context, body);
+    case 'transferOwnership':
+      return await transferOwnership(context, body);
+    case 'deleteWorkspace':
+      await deleteWorkspace(context, body);
+      return {};
+    case 'inviteMember':
+      await inviteMember(context, body);
+      return {};
+    case 'updateMemberRole':
+      await updateMemberRole(context, body);
+      return {};
+    case 'removeMember':
+      await removeMember(context, body);
+      return {};
+    case 'resendInvite':
+      await resendInvite(context, body);
+      return {};
+    case 'getPlan':
+      return await getPlan(context);
+    default:
+      throw new AppError('Unknown action.', 400, 'UNKNOWN_ACTION');
+  }
 }
 
 export default async ({ req, res, error: logError }) => {
   const jwt = req.headers['x-appwrite-user-jwt'];
   if (!jwt) {
-    return res.text(json({ error: 'Authentication required.' }), 401);
+    return res.text(
+      json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' }),
+      401
+    );
   }
 
   const endpoint = process.env.APPWRITE_FUNCTION_API_ENDPOINT;
   const projectId = process.env.APPWRITE_FUNCTION_PROJECT_ID;
   const key = req.headers['x-appwrite-key'];
   if (!endpoint || !projectId || !key) {
-    return res.text(json({ error: 'Function environment is incomplete.' }), 500);
+    return res.text(
+      json({ error: 'Function environment is incomplete.', code: 'INTERNAL_ERROR' }),
+      500
+    );
   }
 
   const admin = new Client().setEndpoint(endpoint).setProject(projectId).setKey(key);
@@ -908,12 +1615,18 @@ export default async ({ req, res, error: logError }) => {
     try {
       actor = await new Account(user).get();
     } catch {
-      return res.text(json({ error: 'Authentication required.' }), 401);
+      return res.text(
+        json({ error: 'Authentication required.', code: 'AUTH_REQUIRED' }),
+        401
+      );
     }
 
     const body = req.bodyJson;
     if (typeof body !== 'object' || body === null) {
-      return res.text(json({ error: 'Request body must be JSON.' }), 400);
+      return res.text(
+        json({ error: 'Request body must be JSON.', code: 'VALIDATION_ERROR' }),
+        400
+      );
     }
 
     const context = {
@@ -925,36 +1638,25 @@ export default async ({ req, res, error: logError }) => {
       tables: adminTables,
       userTables
     };
-    const action = typeof body.action === 'string' ? body.action : 'import';
 
-    let result;
-    switch (action) {
-      case 'import':
-        result = await importTree(context, body);
-        break;
-      case 'createRow':
-        result = await createRow(context, body);
-        break;
-      case 'createWorkspace':
-        result = await createWorkspace(context, body);
-        break;
-      case 'inviteMember':
-        await inviteMember(context, body);
-        result = {};
-        break;
-      case 'getPlan':
-        result = await getPlan(context);
-        break;
-      default:
-        throw new AppError('Unknown action.');
-    }
-
+    const result = await handleAction(context, body);
     return res.text(json({ ok: true, ...result }));
   } catch (failure) {
     logError(failure);
-    const status = failure instanceof AppError ? failure.status : 400;
-    const message = failure instanceof Error ? failure.message : 'Request failed.';
-    return res.text(json({ error: message }), status);
+    if (failure instanceof AppError) {
+      return res.text(
+        json({
+          error: failure.message,
+          ...(failure.code ? { code: failure.code } : {}),
+          ...(failure.params ? { params: failure.params } : {})
+        }),
+        failure.status
+      );
+    }
+    return res.text(
+      json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' }),
+      500
+    );
   }
 };
 

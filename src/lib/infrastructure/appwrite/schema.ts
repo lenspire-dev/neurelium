@@ -150,7 +150,8 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
     ],
     indexes: [
       keyIndex('idx_workspace', 'workspaceId'),
-      keyIndex('idx_parent', 'parentId')
+      keyIndex('idx_parent', 'parentId'),
+      keyIndex('idx_workspace_parent', 'workspaceId', 'parentId')
     ]
   },
   {
@@ -165,7 +166,8 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
     ],
     indexes: [
       keyIndex('idx_workspace', 'workspaceId'),
-      keyIndex('idx_category', 'categoryId')
+      keyIndex('idx_category', 'categoryId'),
+      keyIndex('idx_workspace_category', 'workspaceId', 'categoryId')
     ]
   },
   {
@@ -203,7 +205,8 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
     ],
     indexes: [
       keyIndex('idx_workspace_week', 'workspaceId', 'weekStart'),
-      keyIndex('idx_task', 'taskId')
+      keyIndex('idx_task', 'taskId'),
+      keyIndex('idx_workspace_task', 'workspaceId', 'taskId')
     ]
   },
   {
@@ -223,7 +226,9 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
     indexes: [
       keyIndex('idx_workspace_date', 'workspaceId', 'completedDate'),
       keyIndex('idx_workspace_date_created', 'workspaceId', 'completedDate', 'createdAt'),
-      keyIndex('idx_task', 'taskId')
+      keyIndex('idx_task', 'taskId'),
+      keyIndex('idx_workspace_task', 'workspaceId', 'taskId'),
+      keyIndex('idx_workspace_entry', 'workspaceId', 'entryId')
     ]
   },
   {
@@ -235,9 +240,9 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       name('actorName'),
       { key: 'action', type: 'varchar', size: 32, required: true },
       { key: 'entityType', type: 'varchar', size: 32, required: true },
-      id('entityId'),
+      { key: 'entityId', type: 'varchar', size: 256, required: true },
       name('entityName'),
-      name('contextName', false),
+      { key: 'contextName', type: 'varchar', size: 512, required: false },
       note('detail'),
       timestamp('createdAt')
     ],

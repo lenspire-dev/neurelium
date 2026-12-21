@@ -22,7 +22,9 @@
                 "rows.read",
                 "rows.write",
                 "teams.read",
-                "users.read"
+                "teams.write",
+                "users.read",
+                "users.write"
             ],
             "ignore": [
                 "node_modules",

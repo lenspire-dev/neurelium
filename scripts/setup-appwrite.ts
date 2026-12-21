@@ -1,8 +1,10 @@
 import {
   Client,
+  Query,
   TablesDB,
   TablesDBIndexType,
-  AppwriteException
+  AppwriteException,
+  type Models
 } from 'node-appwrite';
 import {
   APPWRITE_SCHEMA,
@@ -48,18 +50,35 @@ if (process.argv.includes('--prune')) {
 
 console.log(`Appwrite schema is ready in database "${databaseId}".`);
 
+const PAGE_SIZE = 100;
+
 async function pruneUnmanagedTables(): Promise<void> {
   const known = new Set<string>(
     APPWRITE_SCHEMA.map((definition) => definition.id)
   );
-  const result = await tables.listTables({ databaseId });
-  for (const table of result.tables) {
-    if (known.has(table.$id)) continue;
+  const toDelete: string[] = [];
+  let cursor: string | null = null;
+
+  while (true) {
+    const queries = [Query.limit(PAGE_SIZE), Query.orderAsc('$id')];
+    if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+
+    const result = await tables.listTables({ databaseId, queries });
+    for (const table of result.tables) {
+      if (!known.has(table.$id)) toDelete.push(table.$id);
+    }
+
+    const last = result.tables[result.tables.length - 1];
+    if (result.tables.length < PAGE_SIZE || last === undefined) break;
+    cursor = last.$id;
+  }
+
+  for (const tableId of toDelete) {
     await tables.deleteTable({
       databaseId,
-      tableId: table.$id as AppwriteTableId
+      tableId: tableId as AppwriteTableId
     });
-    console.log(`Dropped unmanaged table "${table.$id}".`);
+    console.log(`Dropped unmanaged table "${tableId}".`);
   }
 }
 
@@ -107,13 +126,17 @@ async function ensureTable(
 
 async function ensureColumns(
   definition: (typeof APPWRITE_SCHEMA)[number],
-  existing: { key: string }[]
+  existing: Models.Table['columns']
 ): Promise<void> {
-  const keys = new Set(existing.map((column) => column.key));
+  const existingByKey = new Map(existing.map((column) => [column.key, column]));
   let added = 0;
 
   for (const column of definition.columns) {
-    if (keys.has(column.key)) continue;
+    const current = existingByKey.get(column.key);
+    if (current !== undefined) {
+      warnColumnDrift(definition.id, column, current);
+      continue;
+    }
 
     const base = {
       databaseId,
@@ -149,15 +172,51 @@ async function ensureColumns(
   if (added > 0) await waitForTable(definition.id);
 }
 
+function warnColumnDrift(
+  tableId: string,
+  expected: (typeof APPWRITE_SCHEMA)[number]['columns'][number],
+  actual: Models.Table['columns'][number]
+): void {
+  const diffs: string[] = [];
+  const actualType = 'type' in actual ? String(actual.type) : 'unknown';
+  if (actualType !== expected.type && !(expected.type === 'varchar' && actualType === 'string')) {
+    diffs.push(`type expected "${expected.type}" got "${actualType}"`);
+  }
+  const expectedRequired = expected.required ?? false;
+  if (actual.required !== expectedRequired) {
+    diffs.push(`required expected ${expectedRequired} got ${actual.required}`);
+  }
+  const expectedArray = expected.array ?? false;
+  if ((actual.array ?? false) !== expectedArray) {
+    diffs.push(`array expected ${expectedArray} got ${actual.array ?? false}`);
+  }
+  if (expected.type === 'varchar') {
+    const expectedSize = expected.size ?? 255;
+    const actualSize = 'size' in actual ? actual.size : undefined;
+    if (actualSize !== expectedSize) {
+      diffs.push(`size expected ${expectedSize} got ${actualSize ?? 'unknown'}`);
+    }
+  }
+  if (diffs.length > 0) {
+    console.warn(
+      `[schema-drift] Column "${tableId}.${expected.key}" differs from schema.ts: ${diffs.join(', ')}.`
+    );
+  }
+}
+
 async function ensureIndexes(
   definition: (typeof APPWRITE_SCHEMA)[number],
-  existing: { key: string }[]
+  existing: Models.Table['indexes']
 ): Promise<void> {
-  const keys = new Set(existing.map((index) => index.key));
+  const existingByKey = new Map(existing.map((index) => [index.key, index]));
   let added = 0;
 
   for (const index of definition.indexes) {
-    if (keys.has(index.key)) continue;
+    const current = existingByKey.get(index.key);
+    if (current !== undefined) {
+      warnIndexDrift(definition.id, index, current);
+      continue;
+    }
 
     await tables.createIndex({
       databaseId,
@@ -171,6 +230,31 @@ async function ensureIndexes(
   }
 
   if (added > 0) await waitForTable(definition.id);
+}
+
+function warnIndexDrift(
+  tableId: string,
+  expected: (typeof APPWRITE_SCHEMA)[number]['indexes'][number],
+  actual: Models.Table['indexes'][number]
+): void {
+  const diffs: string[] = [];
+  if (actual.type !== expected.type) {
+    diffs.push(`type expected "${expected.type}" got "${actual.type}"`);
+  }
+  const actualColumns = actual.columns;
+  const sameColumns =
+    actualColumns.length === expected.attributes.length &&
+    actualColumns.every((col, idx) => col === expected.attributes[idx]);
+  if (!sameColumns) {
+    diffs.push(
+      `columns expected [${expected.attributes.join(', ')}] got [${actualColumns.join(', ')}]`
+    );
+  }
+  if (diffs.length > 0) {
+    console.warn(
+      `[schema-drift] Index "${tableId}.${expected.key}" differs from schema.ts: ${diffs.join(', ')}.`
+    );
+  }
 }
 
 async function ensurePermissions(
