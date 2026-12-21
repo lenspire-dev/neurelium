@@ -35,8 +35,23 @@
     weights.plannedWeight === 0 ? 0 : (weights.doneWeight / weights.plannedWeight) * 100
   );
   let primaryId = $derived(app.recommendation.primary?.task.id ?? null);
+  let alternatives = $derived(app.recommendation.alternatives);
+  let alternativeIds = $derived(new Set(alternatives.map((item) => item.task.id)));
+  let alternativeItems = $derived(
+    alternatives.flatMap((alt) => {
+      const poolItem = pool.find(
+        (item) => item.task.id === alt.task.id && item.entry.status !== 'done'
+      );
+      return poolItem === undefined ? [] : [poolItem];
+    })
+  );
   let openItems = $derived(
-    pool.filter((item) => item.entry.status !== 'done' && item.task.id !== primaryId)
+    pool.filter(
+      (item) =>
+        item.entry.status !== 'done' &&
+        item.task.id !== primaryId &&
+        !alternativeIds.has(item.task.id)
+    )
   );
   let doneItems = $derived(pool.filter((item) => item.entry.status === 'done'));
   let dayLogs = $derived(app.logsOnDate(selectedDay));
@@ -92,6 +107,18 @@
   <DayStrip bind:selected={selectedDay} />
 
   {#if selectedDay === app.today}
+    {#if alternativeItems.length > 0}
+      <section aria-labelledby="alternatives-title">
+        <h2 id="alternatives-title" class="mb-2 text-sm font-semibold text-muted-foreground">
+          {t('plan.alternatives')}
+        </h2>
+        <ul class="space-y-2">
+          {#each alternativeItems as item (item.entry.id)}
+            <PoolTaskRow entry={item.entry} task={item.task} oncompleted={completed} />
+          {/each}
+        </ul>
+      </section>
+    {/if}
     {#if openItems.length > 0}
       <section aria-labelledby="open-title">
         <h2 id="open-title" class="mb-2 text-sm font-semibold text-muted-foreground">

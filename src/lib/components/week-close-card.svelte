@@ -10,6 +10,7 @@
   let summary = $derived(app.weekClose);
   let isLastWeek = $derived(summary !== null && summary.weekStart < startOfWeek(app.today));
   let busy = $state(false);
+  let closeError = $state<string | null>(null);
 
   function range(weekStart: string): string {
     const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
@@ -17,14 +18,19 @@
   }
 
   function dismiss() {
+    closeError = null;
     if (summary !== null) app.dismissWeekClose(summary.weekStart);
   }
 
   async function close() {
     if (summary === null) return;
+    closeError = null;
     busy = true;
     try {
       await app.closeWeek(summary.weekStart);
+      if (app.error !== null) {
+        closeError = app.error;
+      }
     } finally {
       busy = false;
     }
@@ -66,6 +72,11 @@
         <span class="text-muted-foreground">
           {summary.openEntries.slice(0, 3).map((task) => taskDisplayName(task, app.topicForTask(task))).join(', ')}{summary.openEntries.length > 3 ? '…' : ''}
         </span>
+      </p>
+    {/if}
+    {#if closeError}
+      <p class="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">
+        {closeError}
       </p>
     {/if}
     <div class="mt-3 flex flex-wrap gap-2">

@@ -1,6 +1,6 @@
 <script lang="ts">
   import SegmentedControl from '#lib/components/ui/segmented-control.svelte';
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -131,8 +131,28 @@
       </form>
     </div>
 
-    <div class="mt-4">
-      <ThemeToggle />
+    <div class="mt-4 flex items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <ThemeToggle />
+      </div>
+      <div
+        class="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-muted p-1"
+        role="group"
+        aria-label={t('settings.language')}
+      >
+        {#each (['tr', 'en'] as const) as code (code)}
+          <button
+            type="button"
+            class="min-h-10 rounded-full px-3 text-xs font-bold uppercase transition-colors {i18n.locale === code
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'}"
+            aria-pressed={i18n.locale === code}
+            onclick={() => i18n.setLocale(code)}
+          >
+            {code}
+          </button>
+        {/each}
+      </div>
     </div>
 
     <p class="mt-6 text-center text-xs text-muted-foreground">

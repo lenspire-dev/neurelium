@@ -25,6 +25,7 @@
   let { children }: { children: Snippet } = $props();
   let addingWorkspace = $state(false);
   let workspaceName = $state('');
+  let workspaceFormError = $state<string | null>(null);
 
   let initials = $derived(
     (app.user?.name ?? app.user?.email ?? '?')
@@ -44,27 +45,64 @@
     await switchWorkspace((event.currentTarget as HTMLSelectElement).value);
   }
 
+  function cancelAddWorkspace() {
+    workspaceName = '';
+    workspaceFormError = null;
+    addingWorkspace = false;
+  }
+
   async function addWorkspace(event: SubmitEvent) {
     event.preventDefault();
-    await app.createWorkspace(workspaceName);
-    workspaceName = '';
-    addingWorkspace = false;
-    ui.workspaceSheetOpen = false;
+    workspaceFormError = null;
+    if (workspaceName.trim() === '') {
+      workspaceFormError = t('shell.workspaceNameRequired');
+      return;
+    }
+    await app.createWorkspace(workspaceName.trim());
+    if (app.error === null) {
+      workspaceName = '';
+      workspaceFormError = null;
+      addingWorkspace = false;
+      ui.workspaceSheetOpen = false;
+    } else {
+      workspaceFormError = app.error;
+      app.clearError();
+    }
   }
 </script>
 
 {#snippet newWorkspace()}
   {#if addingWorkspace}
-    <form class="flex gap-2" onsubmit={addWorkspace}>
-      <Input
-        bind:value={workspaceName}
-        placeholder={t('shell.workspaceName')}
-        class="h-11"
-        aria-label={t('shell.workspaceName')}
-      />
-      <Button type="submit" size="icon" class="size-11" aria-label={t('shell.createWorkspace')}>
-        <Plus class="size-4" />
-      </Button>
+    <form class="space-y-2" onsubmit={addWorkspace} novalidate>
+      <div class="flex gap-2">
+        <Input
+          bind:value={workspaceName}
+          placeholder={t('shell.workspaceName')}
+          class="h-11"
+          aria-label={t('shell.workspaceName')}
+          required
+          oninput={() => (workspaceFormError = null)}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          class="size-11 shrink-0"
+          aria-label={t('shell.createWorkspace')}
+          disabled={app.busy}
+        >
+          <Plus class="size-4" />
+        </Button>
+      </div>
+      {#if workspaceFormError}
+        <p class="rounded-lg bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive" role="alert">
+          {workspaceFormError}
+        </p>
+      {/if}
+      <div class="flex justify-end">
+        <Button type="button" variant="ghost" size="sm" onclick={cancelAddWorkspace}>
+          {t('common.cancel')}
+        </Button>
+      </div>
     </form>
   {:else}
     <Button variant="ghost" class="h-11 w-full justify-start" onclick={() => (addingWorkspace = true)}>
@@ -244,6 +282,12 @@
   title={t('shell.workspaces')}
   description={t('shell.workspacesHint')}
   class={SHEET_CLASS}
+  onOpenChange={(open) => {
+    if (!open) {
+      addingWorkspace = false;
+      workspaceFormError = null;
+    }
+  }}
 >
   <div class="mt-4 space-y-1">
     {#each app.workspaces as workspace (workspace.id)}

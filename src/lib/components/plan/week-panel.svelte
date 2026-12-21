@@ -68,7 +68,7 @@
       group.items.push(item);
       byCategory.set(key, group);
     }
-    return [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name, i18n.tag));
   });
 
   let prompt = $state<{ entryId: string; taskName: string } | null>(null);

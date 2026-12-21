@@ -28,6 +28,9 @@
   let membersLoadedFor = $state<string | null>(null);
   let inviteEmail = $state('');
   let inviteRole = $state<Exclude<WorkspaceRole, 'owner'>>('member');
+  let workspaceSuccess = $state<string | null>(null);
+  let memberSuccess = $state<string | null>(null);
+  let inviteSuccess = $state<string | null>(null);
 
   $effect(() => {
     const workspace = app.workspace;
@@ -36,6 +39,9 @@
     workspaceName = workspace.name;
     categoryOverrideMode = workspace.categoryOverrideMode ?? 'any';
     dailyTargetPercent = workspace.dailyTargetPercent ?? 15;
+    workspaceSuccess = null;
+    memberSuccess = null;
+    inviteSuccess = null;
   });
 
   $effect(() => {
@@ -46,17 +52,34 @@
   });
 
   async function saveWorkspace() {
+    workspaceSuccess = null;
     await app.updateWorkspaceSettings({
       name: workspaceName,
       categoryOverrideMode,
       dailyTargetPercent
     });
+    if (app.error === null) {
+      workspaceSuccess = t('settings.workspaceSaved');
+    }
   }
 
   async function invite() {
-    if (inviteEmail.trim() === '') return;
-    await app.inviteMember(inviteEmail, inviteRole);
-    inviteEmail = '';
+    const email = inviteEmail.trim();
+    if (email === '') return;
+    inviteSuccess = null;
+    await app.inviteMember(email, inviteRole);
+    if (app.error === null) {
+      inviteEmail = '';
+      inviteSuccess = t('members.inviteSent', { email });
+    }
+  }
+
+  async function resendInvite(member: (typeof app.members)[number]) {
+    memberSuccess = null;
+    const ok = await app.resendInvite(member);
+    if (ok) {
+      memberSuccess = t('members.inviteResent', { email: member.email });
+    }
   }
 
   async function resetPreferences() {
@@ -77,10 +100,15 @@
   }
 
   async function removeMember(member: (typeof app.members)[number]) {
+    const name = member.name || member.email;
     const ok = await askConfirm({
-      title: t('members.removeTitle', { name: member.name || member.email }),
-      description: t('members.removeDescription'),
-      confirmLabel: t('members.remove'),
+      title: member.invited
+        ? t('members.cancelInviteTitle', { name })
+        : t('members.removeTitle', { name }),
+      description: member.invited
+        ? t('members.cancelInviteBody')
+        : t('members.removeDescription'),
+      confirmLabel: member.invited ? t('members.cancelInvite') : t('members.remove'),
       destructive: true
     });
     if (ok) await app.removeMember(member.membershipId);
@@ -176,6 +204,12 @@
       </div>
     </div>
 
+    {#if workspaceSuccess}
+      <p class="mt-4 rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
+        {workspaceSuccess}
+      </p>
+    {/if}
+
     <div class="mt-4 flex items-center justify-end gap-3">
       {#if app.workspaceRole !== 'owner'}
         <p class="text-xs text-muted-foreground">{t('settings.ownerOnly')}</p>
@@ -202,11 +236,22 @@
       </div>
     </div>
 
+    {#if memberSuccess}
+      <p class="mt-3 rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
+        {memberSuccess}
+      </p>
+    {/if}
+
     <div class="mt-4 space-y-2">
       {#if app.membersLoading && app.members.length === 0}
         <p class="text-sm text-muted-foreground">{t('members.loading')}</p>
       {:else if app.members.length === 0}
-        <p class="text-sm text-muted-foreground">{t('members.empty')}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2">
+          <p class="text-sm text-muted-foreground">{t('members.empty')}</p>
+          <Button variant="outline" size="sm" onclick={() => app.loadMembers()} disabled={app.membersLoading}>
+            {t('common.retry')}
+          </Button>
+        </div>
       {:else}
         {#each app.members as member (member.membershipId)}
           <div
@@ -224,10 +269,12 @@
                 {#if member.invited} · {t('members.pending')}{/if}
               </p>
             </div>
-            <div class="flex items-center gap-2">
-              {#if app.workspaceRole === 'owner' && member.role !== 'owner'}
+            <div class="flex flex-wrap items-center gap-2">
+              {#if app.canManageMembers && member.role !== 'owner'}
                 <select
-                  class="select-field-sm w-32"
+                  class="select-field-sm min-w-32 w-auto"
+                  aria-label={t('field.role')}
+                  disabled={app.busy}
                   value={member.role}
                   onchange={(event) =>
                     app.updateMemberRole(
@@ -243,10 +290,21 @@
                   <option value="learner">{t('role.learner')}</option>
                   <option value="viewer">{t('role.viewer')}</option>
                 </select>
-                {#if member.userId !== app.user?.id}
+                {#if member.invited}
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={app.busy}
+                    onclick={() => resendInvite(member)}
+                  >
+                    {t('members.resend')}
+                  </Button>
+                {/if}
+                {#if app.workspaceRole === 'owner' && member.userId !== app.user?.id && !member.invited}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={app.busy}
                     onclick={() => transferOwnership(member)}
                   >
                     {t('members.makeOwner')}
@@ -255,9 +313,10 @@
                 <Button
                   variant="ghost"
                   size="sm"
+                  disabled={app.busy}
                   onclick={() => removeMember(member)}
                 >
-                  {t('members.remove')}
+                  {member.invited ? t('members.cancelInvite') : t('members.remove')}
                 </Button>
               {:else}
                 <span class="text-xs font-medium">{t(`role.${member.role}`)}</span>
@@ -268,7 +327,7 @@
       {/if}
     </div>
 
-    {#if app.workspaceRole === 'owner'}
+    {#if app.canManageMembers}
       <div class="mt-4 grid gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-[1fr_auto_auto]">
         <div class="space-y-2">
           <Label for="invite-email">{t('members.inviteByEmail')}</Label>
@@ -277,6 +336,7 @@
             type="email"
             bind:value={inviteEmail}
             placeholder={t('members.invitePlaceholder')}
+            oninput={() => (inviteSuccess = null)}
           />
         </div>
         <div class="space-y-2">
@@ -294,6 +354,11 @@
           </Button>
         </div>
       </div>
+      {#if inviteSuccess}
+        <p class="mt-3 rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
+          {inviteSuccess}
+        </p>
+      {/if}
     {:else}
       <p class="mt-4 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
         {t('members.inviteOwnerOnly')}

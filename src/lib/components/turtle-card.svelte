@@ -20,8 +20,12 @@
 
   async function done() {
     if (primary === null) return;
-    if (entry !== undefined) oncompleted?.(entry.id, name);
+    const completedEntry = entry;
+    const completedName = name;
     await app.completeTask(primary.task.id);
+    if (app.error === null && completedEntry !== undefined) {
+      oncompleted?.(completedEntry.id, completedName);
+    }
   }
 </script>
 

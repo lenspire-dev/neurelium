@@ -1,6 +1,6 @@
 <script lang="ts">
   import SegmentedControl from '#lib/components/ui/segmented-control.svelte';
-  import { t, type MessageKey } from '#lib/i18n/index.svelte.js';
+  import { i18n, t, type MessageKey } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -41,6 +41,7 @@
   let dueDate = $state(addDays(toIsoDate(new Date()), 30));
   let filter = $state<'active' | 'reached'>('active');
   let selectedId = $state<string | null>(null);
+  let formError = $state<string | null>(null);
 
   let categoryChoices = $derived(categoryRows(app.categories));
   let topicGroups = $derived(
@@ -50,7 +51,7 @@
         topics: app.topics
           .filter((topic) => topic.categoryId === row.category.id)
           .slice()
-          .sort((a, b) => a.name.localeCompare(b.name))
+          .sort((a, b) => a.name.localeCompare(b.name, i18n.tag))
       }))
       .filter((group) => group.topics.length > 0)
   );
@@ -133,6 +134,7 @@
     scopeId = '';
     targetPercentage = 100;
     dueDate = addDays(toIsoDate(new Date()), 30);
+    formError = null;
     dialogOpen = true;
   }
 
@@ -146,20 +148,25 @@
         : milestone.scope.topicId;
     targetPercentage = milestone.targetPercentage;
     dueDate = milestone.dueDate;
+    formError = null;
     dialogOpen = true;
   }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (title.trim() === '') return;
+    formError = null;
+    if (title.trim() === '') {
+      formError = t('ms.titleRequired');
+      return;
+    }
     if (scopeId === '') {
-      app.error = t('ms.chooseScope');
+      formError = t('ms.chooseScope');
       return;
     }
     if (editing !== null) {
       await app.updateMilestone({
         milestoneId: editing.id,
-        title,
+        title: title.trim(),
         targetPercentage: Number(targetPercentage) || 100,
         dueDate
       });
@@ -169,13 +176,18 @@
           ? { kind: 'category', categoryId: asCategoryId(scopeId) }
           : { kind: 'topic', topicId: asTopicId(scopeId) };
       await app.addMilestone({
-        title,
+        title: title.trim(),
         scope,
         targetPercentage: Number(targetPercentage) || 100,
         dueDate
       });
     }
-    if (app.error === null) dialogOpen = false;
+    if (app.error === null) {
+      dialogOpen = false;
+    } else {
+      formError = app.error;
+      app.clearError();
+    }
   }
 
   async function remove(id: string, name: string) {
@@ -221,11 +233,20 @@
     description={editing === null
       ? t('ms.dialogNewHint')
       : t('ms.dialogEditHint')}
+    onOpenChange={(open) => {
+      if (!open) formError = null;
+    }}
   >
-    <form class="space-y-4" onsubmit={submit}>
+    <form class="space-y-4" onsubmit={submit} novalidate>
       <div class="space-y-2">
         <Label for="milestone-title">{t('common.title')}</Label>
-        <Input id="milestone-title" bind:value={title} placeholder={t('ms.titlePlaceholder')} required />
+        <Input
+          id="milestone-title"
+          bind:value={title}
+          placeholder={t('ms.titlePlaceholder')}
+          required
+          oninput={() => (formError = null)}
+        />
       </div>
       {#if editing !== null}
         <div class="rounded-xl border bg-muted/40 px-3 py-2.5">
@@ -384,6 +405,11 @@
           <Input id="due" type="date" bind:value={dueDate} required />
         </div>
       </div>
+      {#if formError}
+        <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+          {formError}
+        </p>
+      {/if}
       <div class="flex justify-end gap-2">
         <Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>{t('common.cancel')}</Button>
         <Button type="submit" disabled={app.busy}>

@@ -13,17 +13,50 @@
 
   let note = $state('');
   let open = $state(false);
+  let saving = $state(false);
+  let noteError = $state<string | null>(null);
+  let inputEl = $state<HTMLInputElement | null>(null);
+
+  let entry = $derived(app.weekEntries.find((item) => item.id === entryId));
+
+  $effect(() => {
+    if (entry !== undefined && entry.status !== 'done') {
+      onclose();
+    }
+  });
+
+  $effect(() => {
+    if (open) {
+      inputEl?.focus();
+    }
+  });
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    const text = note;
-    onclose();
-    await app.setEntryNote(entryId, text);
+    if (saving) return;
+    const text = note.trim();
+    if (text === '') {
+      noteError = t('note.empty');
+      inputEl?.focus();
+      return;
+    }
+    noteError = null;
+    saving = true;
+    try {
+      await app.setEntryNote(entryId, text);
+      if (app.error === null) {
+        onclose();
+      } else {
+        noteError = app.error;
+      }
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
 <div
-  class="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md surface p-3 shadow-lg md:bottom-6"
+  class="fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md surface p-3 shadow-lg md:bottom-6"
   role="status"
 >
   <div class="flex items-center gap-2">
@@ -37,15 +70,23 @@
     </Button>
   </div>
   {#if open}
-    <form class="mt-2 flex gap-2" onsubmit={save}>
-      <Input
-        bind:value={note}
-        maxlength={500}
-        placeholder={t('note.placeholder')}
-        aria-label={t('note.label', { name: taskName })}
-        class="h-10"
-      />
-      <Button type="submit" class="h-10">{t('common.save')}</Button>
+    <form class="mt-2 space-y-2" onsubmit={save} novalidate>
+      <div class="flex gap-2">
+        <Input
+          bind:ref={inputEl}
+          bind:value={note}
+          maxlength={500}
+          placeholder={t('note.placeholder')}
+          aria-label={t('note.label', { name: taskName })}
+          class="h-10"
+          required
+          oninput={() => (noteError = null)}
+        />
+        <Button type="submit" class="h-10" disabled={saving || app.busy}>{t('common.save')}</Button>
+      </div>
+      {#if noteError}
+        <p class="text-xs text-destructive" role="alert">{noteError}</p>
+      {/if}
     </form>
   {/if}
 </div>

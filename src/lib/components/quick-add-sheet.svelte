@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app } from '#lib/state/app.svelte.js';
   import { ui, SHEET_CLASS } from '#lib/state/ui.svelte.js';
-  import { t } from '#lib/i18n/index.svelte.js';
+  import { i18n, t } from '#lib/i18n/index.svelte.js';
   import Modal from '#lib/components/ui/modal.svelte';
   import WeightPicker from '#lib/components/weight-picker.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -13,6 +13,7 @@
   import type { Topic } from '#lib/domain/models/hierarchy.js';
 
   let topicId = $state('');
+  let topicQuery = $state('');
   let title = $state('');
   let weight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let addToWeek = $state(true);
@@ -25,17 +26,31 @@
         topic,
         label: [...categoryPath(topic.categoryId, app.categories).map((c) => c.name), topic.name].join(' › ')
       }))
-      .sort((a, b) => a.label.localeCompare(b.label))
+      .sort((a, b) => a.label.localeCompare(b.label, i18n.tag))
   );
 
+  let filteredOptions = $derived.by(() => {
+    const query = topicQuery.trim().toLocaleLowerCase(i18n.tag);
+    if (query === '') return options;
+    return options.filter((option) => option.label.toLocaleLowerCase(i18n.tag).includes(query));
+  });
+
   $effect(() => {
-    if (ui.quickAddOpen && topicId === '' && options[0] !== undefined) {
-      topicId = options[0].topic.id;
+    if (ui.quickAddOpen && !options.some((o) => o.topic.id === topicId)) {
+      topicId = options[0]?.topic.id ?? '';
     }
   });
 
+  function onTopicQueryInput() {
+    error = null;
+    if (filteredOptions.length > 0 && !filteredOptions.some((o) => o.topic.id === topicId)) {
+      topicId = filteredOptions[0]!.topic.id;
+    }
+  }
+
   function reset() {
     title = '';
+    topicQuery = '';
     weight = DEFAULT_WEIGHT_GRADE;
     error = null;
   }
@@ -43,7 +58,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (submitting) return;
-    if (topicId === '') {
+    if (topicId === '' || !options.some((o) => o.topic.id === topicId)) {
       error = t('quickAdd.pickTopic');
       return;
     }
@@ -62,13 +77,22 @@
         app.clearError();
         return;
       }
-      const toWeek = addToWeek;
+      if (addToWeek) {
+        if (app.weekStart !== startOfWeek(app.today)) await app.setWeek(startOfWeek(app.today));
+        if (app.error !== null) {
+          error = app.error;
+          app.clearError();
+          return;
+        }
+        await app.addTaskToCurrentWeek(taskId);
+        if (app.error !== null) {
+          error = app.error;
+          app.clearError();
+          return;
+        }
+      }
       ui.quickAddOpen = false;
       reset();
-      if (toWeek) {
-        if (app.weekStart !== startOfWeek(app.today)) await app.setWeek(startOfWeek(app.today));
-        await app.addTaskToCurrentWeek(taskId);
-      }
     } finally {
       submitting = false;
     }
@@ -81,13 +105,16 @@
   description={t('quickAdd.description')}
   class={SHEET_CLASS}
   onOpenChange={(open) => {
-    if (!open) error = null;
+    if (!open) {
+      error = null;
+      topicQuery = '';
+    }
   }}
 >
   {#if options.length === 0}
     <div class="mt-4 surface-dashed p-4 text-sm text-muted-foreground">
       {t('quickAdd.noTopics')}
-      <a href="/tasks" class="font-medium text-primary hover:underline" onclick={() => (ui.quickAddOpen = false)}>
+      <a href="/tasks?tab=hierarchy" class="font-medium text-primary hover:underline" onclick={() => (ui.quickAddOpen = false)}>
         {t('quickAdd.openTasks')}
       </a>
     </div>
@@ -95,15 +122,30 @@
     <form class="mt-4 space-y-4" onsubmit={submit} novalidate>
       <div class="space-y-2">
         <Label for="quick-topic">{t('quickAdd.topic')}</Label>
-        <select
-          id="quick-topic"
-          class="select-field"
-          bind:value={topicId}
-        >
-          {#each options as option (option.topic.id)}
-            <option value={option.topic.id}>{option.label}</option>
-          {/each}
-        </select>
+        {#if options.length > 5}
+          <Input
+            id="quick-topic-search"
+            type="search"
+            bind:value={topicQuery}
+            placeholder={t('quickAdd.searchTopics')}
+            aria-label={t('quickAdd.searchTopics')}
+            class="h-10"
+            oninput={onTopicQueryInput}
+          />
+        {/if}
+        {#if filteredOptions.length === 0}
+          <p class="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('quickAdd.noTopicMatch')}</p>
+        {:else}
+          <select
+            id="quick-topic"
+            class="select-field"
+            bind:value={topicId}
+          >
+            {#each filteredOptions as option (option.topic.id)}
+              <option value={option.topic.id}>{option.label}</option>
+            {/each}
+          </select>
+        {/if}
       </div>
       <div class="space-y-2">
         <Label for="quick-title">{t('quickAdd.taskTitle')}</Label>

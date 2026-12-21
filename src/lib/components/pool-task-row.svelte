@@ -47,8 +47,10 @@
     if (done) {
       await setEntryStatusGuarded(entry.id, 'todo');
     } else {
-      oncompleted?.(entry.id, name);
       await app.completeTask(task.id);
+      if (app.error === null) {
+        oncompleted?.(entry.id, name);
+      }
     }
   }
 </script>

@@ -61,7 +61,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     X
   } from '@lucide/svelte';
 
-  const byName = (a: Category, b: Category) => a.name.localeCompare(b.name);
+  const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, i18n.tag);
 
   let selectedId = $state<string | null>(null);
   let mobileDetail = $state(false);
@@ -76,11 +76,13 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let categoryWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let categoryColor = $state<CategoryColor | null>(null);
   let categoryStatus = $state<CategoryStatus | 'auto'>('auto');
+  let categoryFormError = $state<string | null>(null);
 
   let topicDialogOpen = $state(false);
   let topicEditing = $state<Topic | null>(null);
   let topicCategoryId = $state<CategoryId | ''>('');
   let topicName = $state('');
+  let topicFormError = $state<string | null>(null);
 
   let taskDialogOpen = $state(false);
   let taskEditing = $state<Task | null>(null);
@@ -90,6 +92,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let taskWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let taskStatus = $state<TaskStatus>('todo');
   let taskDoneDate = $state('');
+  let taskFormError = $state<string | null>(null);
 
   let taskSort = $state<TaskSortKey>('created');
   let taskSortDirection = $state<SortDirection>('desc');
@@ -246,6 +249,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     categoryIcon = null;
     categoryWeight = DEFAULT_WEIGHT_GRADE;
     categoryColor = parentId === null ? suggestCategoryColor(app.categories) : null;
+    categoryFormError = null;
     categoryDialogOpen = true;
   }
 
@@ -257,6 +261,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     categoryWeight = normalizeWeightGrade(category.importanceWeight);
     categoryColor = category.color;
     categoryStatus = category.statusOverride ?? 'auto';
+    categoryFormError = null;
     categoryDialogOpen = true;
   }
 
@@ -264,6 +269,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     topicEditing = null;
     topicCategoryId = categoryId;
     topicName = '';
+    topicFormError = null;
     topicDialogOpen = true;
   }
 
@@ -271,6 +277,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     topicEditing = topic;
     topicCategoryId = topic.categoryId;
     topicName = topic.name;
+    topicFormError = null;
     topicDialogOpen = true;
   }
 
@@ -282,6 +289,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     taskWeight = DEFAULT_WEIGHT_GRADE;
     taskStatus = 'todo';
     taskDoneDate = '';
+    taskFormError = null;
     taskDialogOpen = true;
   }
 
@@ -293,16 +301,22 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     taskWeight = normalizeWeightGrade(task.taskWeight);
     taskStatus = task.status;
     taskDoneDate = task.doneDate ?? '';
+    taskFormError = null;
     taskDialogOpen = true;
   }
 
   async function saveCategory(event: SubmitEvent) {
     event.preventDefault();
-    if (categoryName.trim() === '' || categoryParentId === undefined) return;
+    categoryFormError = null;
+    if (categoryName.trim() === '') {
+      categoryFormError = t('cat.nameRequired');
+      return;
+    }
+    if (categoryParentId === undefined) return;
     if (categoryEditing !== null) {
       await app.updateCategory(
         categoryEditing.id,
-        categoryName,
+        categoryName.trim(),
         categoryWeight,
         categoryIcon,
         categoryColor
@@ -314,34 +328,54 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     } else {
       await app.addCategory(
         categoryParentId,
-        categoryName,
+        categoryName.trim(),
         categoryWeight,
         categoryIcon,
         categoryColor
       );
     }
-    if (app.error === null) categoryDialogOpen = false;
+    if (app.error === null) {
+      categoryDialogOpen = false;
+    } else {
+      categoryFormError = app.error;
+      app.clearError();
+    }
   }
 
   async function saveTopic(event: SubmitEvent) {
     event.preventDefault();
-    if (topicName.trim() === '' || topicCategoryId === '') return;
-    if (topicEditing !== null) {
-      await app.updateTopic(topicEditing.id, topicName);
-    } else {
-      await app.addTopic(topicCategoryId, topicName);
+    topicFormError = null;
+    if (topicName.trim() === '') {
+      topicFormError = t('topic.nameRequired');
+      return;
     }
-    if (app.error === null) topicDialogOpen = false;
+    if (topicCategoryId === '') return;
+    if (topicEditing !== null) {
+      await app.updateTopic(topicEditing.id, topicName.trim());
+    } else {
+      await app.addTopic(topicCategoryId, topicName.trim());
+    }
+    if (app.error === null) {
+      topicDialogOpen = false;
+    } else {
+      topicFormError = app.error;
+      app.clearError();
+    }
   }
 
   async function saveTask(event: SubmitEvent) {
     event.preventDefault();
-    if (taskTitle.trim() === '' || taskTopicId === '') return;
+    taskFormError = null;
+    if (taskTitle.trim() === '') {
+      taskFormError = t('task.titleRequired');
+      return;
+    }
+    if (taskTopicId === '') return;
     const doneDate = taskStatus === 'done' ? taskDoneDate || null : null;
     if (taskEditing !== null) {
       await app.updateTask(
         taskEditing.id,
-        taskTitle,
+        taskTitle.trim(),
         taskWeight,
         taskIcon,
         taskStatus,
@@ -350,14 +384,19 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     } else {
       await app.addTask(
         asTopicId(taskTopicId),
-        taskTitle,
+        taskTitle.trim(),
         taskWeight,
         taskIcon,
         taskStatus,
         doneDate
       );
     }
-    if (app.error === null) taskDialogOpen = false;
+    if (app.error === null) {
+      taskDialogOpen = false;
+    } else {
+      taskFormError = app.error;
+      app.clearError();
+    }
   }
 
   function openImport() {
@@ -853,11 +892,21 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     : categoryParentId
       ? t('cat.addSubHint')
       : t('cat.addHint')}
+  onOpenChange={(open) => {
+    if (!open) categoryFormError = null;
+  }}
 >
-  <form class="space-y-4" onsubmit={saveCategory}>
+  <form class="space-y-4" onsubmit={saveCategory} novalidate>
     <div class="space-y-2">
       <Label for="category-name">{t('field.name')}</Label>
-      <Input id="category-name" bind:value={categoryName} placeholder={t('cat.namePlaceholder')} autofocus />
+      <Input
+        id="category-name"
+        bind:value={categoryName}
+        placeholder={t('cat.namePlaceholder')}
+        required
+        autofocus
+        oninput={() => (categoryFormError = null)}
+      />
     </div>
     <EmojiPicker bind:value={categoryIcon} label={t('cat.icon')} />
     <CategoryColorPicker
@@ -887,6 +936,11 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       </div>
       <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(categoryEditing.createdAt) })}</p>
     {/if}
+    {#if categoryFormError}
+      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        {categoryFormError}
+      </p>
+    {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (categoryDialogOpen = false)}>
         {t('common.cancel')}
@@ -902,14 +956,29 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   description={topicEditing
     ? t('topic.editHint')
     : t('topic.addHint')}
+  onOpenChange={(open) => {
+    if (!open) topicFormError = null;
+  }}
 >
-  <form class="space-y-4" onsubmit={saveTopic}>
+  <form class="space-y-4" onsubmit={saveTopic} novalidate>
     <div class="space-y-2">
       <Label for="topic-name">{t('field.name')}</Label>
-      <Input id="topic-name" bind:value={topicName} placeholder={t('topic.namePlaceholder')} autofocus />
+      <Input
+        id="topic-name"
+        bind:value={topicName}
+        placeholder={t('topic.namePlaceholder')}
+        required
+        autofocus
+        oninput={() => (topicFormError = null)}
+      />
     </div>
     {#if topicEditing !== null}
       <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(topicEditing.createdAt) })}</p>
+    {/if}
+    {#if topicFormError}
+      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        {topicFormError}
+      </p>
     {/if}
     <div class="flex justify-end gap-2">
       <Button type="button" variant="outline" onclick={() => (topicDialogOpen = false)}>
@@ -924,11 +993,21 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   bind:open={taskDialogOpen}
   title={t(taskEditing ? 'task.edit' : 'h.addTask')}
   description={t('task.hint')}
+  onOpenChange={(open) => {
+    if (!open) taskFormError = null;
+  }}
 >
-  <form class="space-y-4" onsubmit={saveTask}>
+  <form class="space-y-4" onsubmit={saveTask} novalidate>
     <div class="space-y-2">
       <Label for="task-title">{t('common.title')}</Label>
-      <Input id="task-title" bind:value={taskTitle} placeholder={t('task.titlePlaceholder')} autofocus />
+      <Input
+        id="task-title"
+        bind:value={taskTitle}
+        placeholder={t('task.titlePlaceholder')}
+        required
+        autofocus
+        oninput={() => (taskFormError = null)}
+      />
     </div>
     <EmojiPicker bind:value={taskIcon} label={t('task.icon')} />
     <WeightPicker bind:value={taskWeight} label={t('task.weight')} />
@@ -959,6 +1038,11 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       <p class="text-xs text-muted-foreground">
         {t('h.createdAt', { date: formatTimestamp(taskEditing.createdAt) })} · {t('h.updatedAt', { date: formatTimestamp(taskEditing.updatedAt) })}
         {#if taskEditing.doneDate !== null} · {t('h.doneAt', { date: formatDate(taskEditing.doneDate) })}{/if}
+      </p>
+    {/if}
+    {#if taskFormError}
+      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        {taskFormError}
       </p>
     {/if}
     <div class="flex flex-wrap justify-end gap-2">
