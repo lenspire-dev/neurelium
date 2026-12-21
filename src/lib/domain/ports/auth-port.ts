@@ -5,6 +5,7 @@ export interface AuthenticatedUser {
   readonly email: string;
   readonly name: string | null;
   readonly labels: readonly string[];
+  readonly emailVerification?: boolean;
 }
 
 export interface SignInInput {
@@ -34,5 +35,9 @@ export interface AuthPort {
   updateName(name: string): Promise<AuthenticatedUser>;
   updateEmail(input: UpdateEmailInput): Promise<AuthenticatedUser>;
   updatePassword(input: UpdatePasswordInput): Promise<void>;
+  requestPasswordReset(email: string, redirectUrl: string): Promise<void>;
+  confirmPasswordReset(userId: string, secret: string, password: string): Promise<void>;
+  requestEmailVerification(redirectUrl: string): Promise<void>;
+  confirmEmailVerification(userId: string, secret: string): Promise<void>;
   deleteSessions(): Promise<void>;
 }

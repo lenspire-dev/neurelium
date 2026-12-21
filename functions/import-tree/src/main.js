@@ -1392,6 +1392,140 @@ async function deleteWorkspace(context, body) {
   }
 }
 
+async function listAllOwnedWorkspaces(tables, ownerId) {
+  const owned = [];
+  let cursor = null;
+  while (true) {
+    const queries = [
+      Query.equal('ownerId', ownerId),
+      Query.orderAsc('$id'),
+      Query.limit(BATCH_SIZE)
+    ];
+    if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+    const page = await tables.listRows({
+      databaseId: DATABASE_ID,
+      tableId: TABLES.workspaces,
+      queries
+    });
+    owned.push(...page.rows);
+    if (page.rows.length < BATCH_SIZE) break;
+    cursor = page.rows[page.rows.length - 1].$id;
+  }
+  return owned;
+}
+
+async function listAllTeamMemberships(adminTeams, teamId) {
+  const all = [];
+  let cursor = null;
+  while (true) {
+    const queries = [Query.limit(BATCH_SIZE)];
+    if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+    const page = await adminTeams.listMemberships({ teamId, queries });
+    all.push(...page.memberships);
+    if (page.memberships.length < BATCH_SIZE) break;
+    cursor = page.memberships[page.memberships.length - 1].$id;
+  }
+  return all;
+}
+
+async function listAllUserMemberships(adminUsers, userId) {
+  const all = [];
+  let cursor = null;
+  while (true) {
+    const queries = [Query.limit(BATCH_SIZE)];
+    if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+    const page = await adminUsers.listMemberships({ userId, queries });
+    all.push(...page.memberships);
+    if (page.memberships.length < BATCH_SIZE) break;
+    cursor = page.memberships[page.memberships.length - 1].$id;
+  }
+  return all;
+}
+
+async function leaveWorkspace(context, body) {
+  const { userId, userTables, adminTeams } = context;
+  const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
+
+  const workspace = await loadWorkspace(userTables, workspaceId);
+  const page = await adminTeams.listMemberships({
+    teamId: workspaceId,
+    queries: [Query.equal('userId', userId), Query.limit(1)]
+  });
+  const membership = page.memberships[0];
+  if (membership === undefined) {
+    throw new AppError('Membership not found.', 404, 'MEMBERSHIP_NOT_FOUND');
+  }
+
+  if (isOwnerMembership(membership, workspace.ownerId)) {
+    const allMemberships = await listAllTeamMemberships(adminTeams, workspaceId);
+    const otherOwners = allMemberships.filter(
+      (item) =>
+        item.$id !== membership.$id &&
+        item.userId !== userId &&
+        item.confirm === true &&
+        Array.isArray(item.roles) &&
+        item.roles.includes('owner')
+    );
+    if (otherOwners.length === 0) {
+      throw new AppError(
+        'The last workspace owner cannot leave. Transfer ownership or delete the workspace first.',
+        409,
+        'LAST_OWNER_CANNOT_LEAVE'
+      );
+    }
+  }
+
+  await adminTeams.deleteMembership({
+    teamId: workspaceId,
+    membershipId: membership.$id
+  });
+}
+
+async function deleteAccount(context) {
+  const { userId, tables, adminTeams, adminUsers } = context;
+
+  const ownedWorkspaces = await listAllOwnedWorkspaces(tables, userId);
+  const ownedWorkspaceIds = new Set(ownedWorkspaces.map((row) => row.$id));
+
+  for (const workspace of ownedWorkspaces) {
+    for (const tableId of CONTENT_TABLES) {
+      await deleteAllWorkspaceRows(tables, tableId, workspace.$id);
+    }
+    await tables.deleteRow({
+      databaseId: DATABASE_ID,
+      tableId: TABLES.workspaces,
+      rowId: workspace.$id
+    });
+    try {
+      await adminTeams.delete({ teamId: workspace.$id });
+    } catch (failure) {
+      if (failure?.code !== 404) throw failure;
+    }
+  }
+
+  const memberships = await listAllUserMemberships(adminUsers, userId);
+  for (const membership of memberships) {
+    if (ownedWorkspaceIds.has(membership.teamId)) continue;
+    if (Array.isArray(membership.roles) && membership.roles.includes('owner')) continue;
+    try {
+      await adminTeams.deleteMembership({
+        teamId: membership.teamId,
+        membershipId: membership.$id
+      });
+    } catch (failure) {
+      if (failure?.code !== 404) throw failure;
+    }
+  }
+
+  try {
+    await adminUsers.deleteSessions({ userId });
+  } catch (failure) {
+    if (failure?.code !== 404) throw failure;
+  }
+
+  await adminUsers.delete({ userId });
+}
+
 async function inviteMember(context, body) {
   const { tables, userTables, adminTeams, adminUsers, userId } = context;
   const workspaceId = text(body.workspaceId, 'workspaceId', MAX_ID_LENGTH);
@@ -1418,6 +1552,12 @@ async function inviteMember(context, body) {
     workspace.ownerId
   );
 
+  // IMPORTANT (Appwrite API key warning — Dalga 1 note):
+  // Calling adminTeams.createMembership with a server API key bypasses standard
+  // client invitation email semantics and may auto-confirm memberships depending
+  // on Appwrite version/settings. This server call is kept intentionally to
+  // preserve admin permission checks and plan member limits; verify live
+  // Appwrite SMTP/invitation behavior before enabling production team invites.
   await adminTeams.createMembership({
     teamId: workspaceId,
     roles: [role],
@@ -1563,6 +1703,12 @@ export async function handleAction(context, body) {
       return await transferOwnership(context, body);
     case 'deleteWorkspace':
       await deleteWorkspace(context, body);
+      return {};
+    case 'leaveWorkspace':
+      await leaveWorkspace(context, body);
+      return {};
+    case 'deleteAccount':
+      await deleteAccount(context);
       return {};
     case 'inviteMember':
       await inviteMember(context, body);

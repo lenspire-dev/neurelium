@@ -84,6 +84,40 @@ export class AppwriteAuthAdapter implements AuthPort, CurrentUserIdProvider {
     this.cachedUser = undefined;
   }
 
+  async requestPasswordReset(email: string, redirectUrl: string): Promise<void> {
+    await this.account.createRecovery({
+      email: email.trim(),
+      url: redirectUrl
+    });
+  }
+
+  async confirmPasswordReset(
+    userId: string,
+    secret: string,
+    password: string
+  ): Promise<void> {
+    await this.account.updateRecovery({
+      userId,
+      secret,
+      password
+    });
+    this.cachedUser = undefined;
+  }
+
+  async requestEmailVerification(redirectUrl: string): Promise<void> {
+    await this.account.createVerification({
+      url: redirectUrl
+    });
+  }
+
+  async confirmEmailVerification(userId: string, secret: string): Promise<void> {
+    await this.account.updateVerification({
+      userId,
+      secret
+    });
+    this.cachedUser = undefined;
+  }
+
   async deleteSessions(): Promise<void> {
     await this.account.deleteSessions();
     this.cachedUser = null;
@@ -104,12 +138,16 @@ export class AppwriteAuthAdapter implements AuthPort, CurrentUserIdProvider {
     email: string;
     name: string;
     labels: string[];
+    emailVerification?: boolean;
   }): AuthenticatedUser {
     this.cachedUser = {
       id: asUserId(user.$id),
       email: user.email,
       name: user.name.trim().length === 0 ? null : user.name,
-      labels: user.labels
+      labels: user.labels,
+      ...(user.emailVerification !== undefined
+        ? { emailVerification: user.emailVerification }
+        : {})
     };
     return this.cachedUser;
   }

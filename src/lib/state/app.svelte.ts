@@ -243,6 +243,56 @@ export class AppStore {
     });
   }
 
+  async requestPasswordReset(email: string): Promise<boolean> {
+    return this.withBusy(async () => {
+      await this.requireInfrastructure().auth.requestPasswordReset(
+        email,
+        `${window.location.origin}/reset-password`
+      );
+    });
+  }
+
+  async confirmPasswordReset(
+    userId: string,
+    secret: string,
+    password: string
+  ): Promise<boolean> {
+    return this.withBusy(async () => {
+      await this.requireInfrastructure().auth.confirmPasswordReset(
+        userId,
+        secret,
+        password
+      );
+    });
+  }
+
+  async requestEmailVerification(): Promise<boolean> {
+    return this.withBusy(async () => {
+      await this.requireInfrastructure().auth.requestEmailVerification(
+        `${window.location.origin}/verify-email`
+      );
+    });
+  }
+
+  async confirmEmailVerification(userId: string, secret: string): Promise<boolean> {
+    return this.withBusy(async () => {
+      const auth = this.requireInfrastructure().auth;
+      await auth.confirmEmailVerification(userId, secret);
+      if (this.user !== null) {
+        this.user = await auth.getCurrentUser();
+      }
+    });
+  }
+
+  async deleteAccount(): Promise<boolean> {
+    return this.withBusy(async () => {
+      const infra = this.requireInfrastructure();
+      await infra.writer.deleteAccount();
+      infra.auth.invalidateCache();
+      this.resetSessionState(true);
+    });
+  }
+
   async loadPlan(): Promise<void> {
     if (this.user === null || this.planLoading) return;
     this.planLoading = true;
@@ -556,6 +606,37 @@ export class AppStore {
       this.clearWorkspaceData();
       await this.loadWorkspaces();
     });
+  }
+
+  async leaveWorkspace(): Promise<boolean> {
+    const workspace = this.workspace;
+    if (workspace === null) return false;
+    return this.withBusy(async () => {
+      const infra = this.requireInfrastructure();
+      await infra.writer.leaveWorkspace(workspace.id);
+      this.workspace = null;
+      this.members = [];
+      this.clearWorkspaceData();
+      await this.loadWorkspaces();
+    });
+  }
+
+  exportWorkspaceJson(): string {
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        workspace: this.workspace,
+        categories: this.categories,
+        topics: this.topics,
+        tasks: this.tasks,
+        milestones: this.milestones,
+        weekEntries: this.weekEntries,
+        allEntries: this.allEntries,
+        activityLogs: this.activityLogs
+      },
+      null,
+      2
+    );
   }
 
   async transferOwnership(targetUserId: string): Promise<boolean> {
@@ -2184,6 +2265,11 @@ function functionErrorMessage(
       return localizedError(
         'Çalışma alanı sahibi çıkarılamaz.',
         'The workspace owner cannot be removed.'
+      );
+    case 'LAST_OWNER_CANNOT_LEAVE':
+      return localizedError(
+        'Çalışma alanının son sahibi ayrılamaz. Önce sahipliği devret veya çalışma alanını sil.',
+        'The last workspace owner cannot leave. Transfer ownership or delete the workspace first.'
       );
     case 'PLAN_LIMIT_WORKSPACES':
       return localizedError(

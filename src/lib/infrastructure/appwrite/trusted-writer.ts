@@ -157,6 +157,19 @@ export class AppwriteTrustedWriter implements WorkspaceWriter, MemberManager {
     });
   }
 
+  async leaveWorkspace(workspaceId: string): Promise<void> {
+    await this.execute({
+      action: 'leaveWorkspace',
+      workspaceId
+    });
+  }
+
+  async deleteAccount(): Promise<void> {
+    await this.execute({
+      action: 'deleteAccount'
+    });
+  }
+
   async inviteMember(input: InviteMemberInput): Promise<void> {
     await this.execute({
       action: 'inviteMember',

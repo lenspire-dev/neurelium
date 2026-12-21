@@ -22,7 +22,10 @@ function createContext(overrides = {}) {
     adminTeamUpdateMembership: [],
     adminTeamDeleteMembership: [],
     adminTeamDelete: [],
-    adminTeamUpdateName: []
+    adminTeamUpdateName: [],
+    adminUserListMemberships: [],
+    adminUserDeleteSessions: [],
+    adminUserDelete: []
   };
 
   const workspace = overrides.workspace ?? {
@@ -58,17 +61,31 @@ function createContext(overrides = {}) {
     'free-1': []
   };
 
+  const workspaces = overrides.workspaces ? [...overrides.workspaces] : null;
+  const userMemberships = overrides.userMemberships ?? [];
+
   const tables = {
     async listRows({ tableId, queries = [] }) {
       if (tableId === 'subscriptions') return { rows: [], total: 0 };
       if (tableId === 'workspaces') {
         const ownerQuery = queries.find((q) => q.includes('ownerId'));
+        if (workspaces !== null) {
+          const rows = workspaces.filter((ws) =>
+            ownerQuery ? ownerQuery.includes(`"${ws.ownerId}"`) : true
+          );
+          return { rows, total: rows.length };
+        }
         const rows = ownerQuery && ownerQuery.includes('free-1')
           ? [{ $id: 'other-ws', ownerId: 'free-1' }]
           : [workspace];
         return { rows, total: rows.length };
       }
-      const list = rowsByTable[tableId] ?? [];
+      const raw = rowsByTable[tableId] ?? [];
+      const wsQuery = queries.find((q) => q.includes('"workspaceId"'));
+      const list =
+        workspaces !== null && wsQuery
+          ? raw.filter((row) => wsQuery.includes(`"${row.workspaceId}"`))
+          : raw;
       return { rows: list.slice(0, 100), total: list.length };
     },
     async getRow({ tableId, rowId }) {
@@ -90,6 +107,10 @@ function createContext(overrides = {}) {
     },
     async deleteRow(params) {
       calls.deleteRow.push(params);
+      if (params.tableId === 'workspaces' && workspaces !== null) {
+        const idx = workspaces.findIndex((ws) => ws.$id === params.rowId);
+        if (idx >= 0) workspaces.splice(idx, 1);
+      }
       const list = rowsByTable[params.tableId];
       if (list) {
         rowsByTable[params.tableId] = list.filter((r) => r.$id !== params.rowId);
@@ -157,6 +178,18 @@ function createContext(overrides = {}) {
   const adminUsers = {
     async get({ userId }) {
       return { $id: userId, labels: userLabels[userId] ?? [] };
+    },
+    async listMemberships(params) {
+      calls.adminUserListMemberships.push(params);
+      return { memberships: userMemberships, total: userMemberships.length };
+    },
+    async deleteSessions(params) {
+      calls.adminUserDeleteSessions.push(params);
+      return {};
+    },
+    async delete(params) {
+      calls.adminUserDelete.push(params);
+      return {};
     }
   };
 
@@ -578,5 +611,114 @@ describe('new server actions', () => {
       email: 'pending@example.com',
       url: 'https://app.neurelium.com/accept-invite'
     });
+  });
+
+  test('leaveWorkspace removes own membership and blocks the last owner with 409', async () => {
+    const { context: learnerCtx, calls: learnerCalls } = createContext({
+      userId: 'learner-1'
+    });
+    const learnerResult = await handleAction(learnerCtx, {
+      action: 'leaveWorkspace',
+      workspaceId: 'ws-1'
+    });
+    expect(learnerResult).toEqual({});
+    expect(learnerCalls.adminTeamDeleteMembership).toEqual([
+      { teamId: 'ws-1', membershipId: 'mem-learner' }
+    ]);
+
+    const { context: soleOwnerCtx } = createContext({ userId: 'owner-1' });
+    try {
+      await handleAction(soleOwnerCtx, {
+        action: 'leaveWorkspace',
+        workspaceId: 'ws-1'
+      });
+      throw new Error('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      expect(error.status).toBe(409);
+      expect(error.code).toBe('LAST_OWNER_CANNOT_LEAVE');
+    }
+
+    const { context: multiOwnerCtx, calls: multiOwnerCalls } = createContext({
+      userId: 'owner-1',
+      memberships: [
+        { $id: 'mem-owner', userId: 'owner-1', roles: ['owner'], confirm: true },
+        { $id: 'mem-owner-2', userId: 'owner-2', roles: ['owner'], confirm: true },
+        { $id: 'mem-viewer', userId: 'viewer-1', roles: ['viewer'], confirm: true }
+      ]
+    });
+    await handleAction(multiOwnerCtx, {
+      action: 'leaveWorkspace',
+      workspaceId: 'ws-1'
+    });
+    expect(multiOwnerCalls.adminTeamDeleteMembership).toEqual([
+      { teamId: 'ws-1', membershipId: 'mem-owner' }
+    ]);
+
+    const { context: outsiderCtx } = createContext({ userId: 'stranger-1' });
+    try {
+      await handleAction(outsiderCtx, {
+        action: 'leaveWorkspace',
+        workspaceId: 'ws-1'
+      });
+      throw new Error('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      expect(error.status).toBe(404);
+      expect(error.code).toBe('MEMBERSHIP_NOT_FOUND');
+    }
+  });
+
+  test('deleteAccount cleans owned workspaces, removes non-owner memberships, and deletes sessions and user', async () => {
+    const { context, calls } = createContext({
+      userId: 'owner-1',
+      workspaces: [
+        { $id: 'ws-owned-1', ownerId: 'owner-1', name: 'Owned 1' },
+        { $id: 'ws-owned-2', ownerId: 'owner-1', name: 'Owned 2' },
+        { $id: 'ws-other', ownerId: 'other-1', name: 'Other WS' }
+      ],
+      rowsByTable: {
+        tasks: [
+          { $id: 't-1', workspaceId: 'ws-owned-1' },
+          { $id: 't-2', workspaceId: 'ws-owned-2' },
+          { $id: 't-other', workspaceId: 'ws-other' }
+        ],
+        categories: [{ $id: 'c-1', workspaceId: 'ws-owned-1' }],
+        topics: [],
+        weekly_pool_entries: [],
+        activity_logs: [],
+        activity_events: [],
+        milestones: []
+      },
+      userMemberships: [
+        { $id: 'm-owned-1', teamId: 'ws-owned-1', userId: 'owner-1', roles: ['owner'] },
+        { $id: 'm-other-member', teamId: 'ws-other', userId: 'owner-1', roles: ['member'] },
+        { $id: 'm-other-owner', teamId: 'ws-external-owner', userId: 'owner-1', roles: ['owner'] }
+      ]
+    });
+
+    const result = await handleAction(context, { action: 'deleteAccount' });
+    expect(result).toEqual({});
+
+    expect(calls.deleteRow.some((c) => c.tableId === 'tasks' && c.rowId === 't-1')).toBe(true);
+    expect(calls.deleteRow.some((c) => c.tableId === 'tasks' && c.rowId === 't-2')).toBe(true);
+    expect(calls.deleteRow.some((c) => c.tableId === 'categories' && c.rowId === 'c-1')).toBe(true);
+    expect(calls.deleteRow.some((c) => c.tableId === 'tasks' && c.rowId === 't-other')).toBe(false);
+
+    expect(calls.deleteRow.some((c) => c.tableId === 'workspaces' && c.rowId === 'ws-owned-1')).toBe(true);
+    expect(calls.deleteRow.some((c) => c.tableId === 'workspaces' && c.rowId === 'ws-owned-2')).toBe(true);
+    expect(calls.deleteRow.some((c) => c.tableId === 'workspaces' && c.rowId === 'ws-other')).toBe(false);
+
+    expect(calls.adminTeamDelete).toEqual([
+      { teamId: 'ws-owned-1' },
+      { teamId: 'ws-owned-2' }
+    ]);
+
+    expect(calls.adminTeamDeleteMembership).toEqual([
+      { teamId: 'ws-other', membershipId: 'm-other-member' }
+    ]);
+
+    expect(calls.adminUserDeleteSessions).toEqual([{ userId: 'owner-1' }]);
+    expect(calls.adminUserDelete).toEqual([{ userId: 'owner-1' }]);
   });
 });
