@@ -18,6 +18,7 @@ function createContext(overrides = {}) {
     deleteRow: [],
     createRows: [],
     userTeamCreate: [],
+    userTeamCreateMembership: [],
     adminTeamCreateMembership: [],
     adminTeamUpdateMembership: [],
     adminTeamDeleteMembership: [],
@@ -169,6 +170,10 @@ function createContext(overrides = {}) {
     async create(params) {
       calls.userTeamCreate.push(params);
       return { $id: params.teamId };
+    },
+    async createMembership(params) {
+      calls.userTeamCreateMembership.push(params);
+      return { $id: 'mem-invite', confirm: false, ...params };
     },
     async delete() {
       return {};
@@ -611,6 +616,46 @@ describe('new server actions', () => {
       email: 'pending@example.com',
       url: 'https://app.neurelium.com/accept-invite'
     });
+    expect(calls.userTeamCreateMembership).toEqual([]);
+  });
+
+  test('owner invites and resends use userTeams so Appwrite sends invitation emails', async () => {
+    const { context: ownerCtx, calls } = createContext({ userId: 'owner-1' });
+
+    await handleAction(ownerCtx, {
+      action: 'inviteMember',
+      workspaceId: 'ws-1',
+      email: 'friend@example.com',
+      role: 'learner',
+      redirectUrl: 'https://neurelium.appwrite.network/accept-invite'
+    });
+    expect(calls.userTeamCreateMembership[0]).toEqual({
+      teamId: 'ws-1',
+      roles: ['learner'],
+      email: 'friend@example.com',
+      url: 'https://neurelium.appwrite.network/accept-invite'
+    });
+    expect(calls.adminTeamCreateMembership).toEqual([]);
+
+    await handleAction(ownerCtx, {
+      action: 'resendInvite',
+      workspaceId: 'ws-1',
+      membershipId: 'mem-pending',
+      email: 'pending@example.com',
+      role: 'member',
+      redirectUrl: 'https://neurelium.appwrite.network/accept-invite'
+    });
+    expect(calls.adminTeamDeleteMembership[0]).toEqual({
+      teamId: 'ws-1',
+      membershipId: 'mem-pending'
+    });
+    expect(calls.userTeamCreateMembership[1]).toEqual({
+      teamId: 'ws-1',
+      roles: ['member'],
+      email: 'pending@example.com',
+      url: 'https://neurelium.appwrite.network/accept-invite'
+    });
+    expect(calls.adminTeamCreateMembership).toEqual([]);
   });
 
   test('leaveWorkspace removes own membership and blocks the last owner with 409', async () => {

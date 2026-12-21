@@ -1537,7 +1537,7 @@ async function inviteMember(context, body) {
   const redirectUrl = validateRedirectUrl(body.redirectUrl, 'redirectUrl');
 
   const workspace = await loadWorkspace(userTables, workspaceId);
-  await requireMemberManager(
+  const actorRole = await requireMemberManager(
     adminTeams,
     userId,
     workspace,
@@ -1552,13 +1552,12 @@ async function inviteMember(context, body) {
     workspace.ownerId
   );
 
-  // IMPORTANT (Appwrite API key warning — Dalga 1 note):
-  // Calling adminTeams.createMembership with a server API key bypasses standard
-  // client invitation email semantics and may auto-confirm memberships depending
-  // on Appwrite version/settings. This server call is kept intentionally to
-  // preserve admin permission checks and plan member limits; verify live
-  // Appwrite SMTP/invitation behavior before enabling production team invites.
-  await adminTeams.createMembership({
+  // Owners invite via their JWT session (userTeams) so Appwrite sends a real
+  // invitation email (confirm: false + ?secret=...). Admins aren't Appwrite
+  // team owners, so they fall back to adminTeams.
+  const inviteClient =
+    actorRole === 'owner' && context.userTeams ? context.userTeams : adminTeams;
+  await inviteClient.createMembership({
     teamId: workspaceId,
     roles: [role],
     email,
@@ -1644,7 +1643,7 @@ async function resendInvite(context, body) {
   const redirectUrl = validateRedirectUrl(body.redirectUrl, 'redirectUrl');
 
   const workspace = await loadWorkspace(userTables, workspaceId);
-  await requireMemberManager(
+  const actorRole = await requireMemberManager(
     adminTeams,
     userId,
     workspace,
@@ -1677,7 +1676,9 @@ async function resendInvite(context, body) {
   );
 
   await adminTeams.deleteMembership({ teamId: workspaceId, membershipId });
-  await adminTeams.createMembership({
+  const inviteClient =
+    actorRole === 'owner' && context.userTeams ? context.userTeams : adminTeams;
+  await inviteClient.createMembership({
     teamId: workspaceId,
     roles: [role],
     email,
