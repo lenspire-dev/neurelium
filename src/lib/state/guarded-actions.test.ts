@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { ActivityLog } from '#lib/domain/models/execution.js';
 import type { Task, Topic } from '#lib/domain/models/hierarchy.js';
 import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
 import type { TaskStatus } from '#lib/domain/models/task-status.js';
 import { en, type MessageKey } from '#lib/i18n/en.js';
 import type { ConfirmOptions } from './confirm.svelte.js';
+import type { UndoToastOptions } from './toast.svelte.js';
+
+const globalRecord = globalThis as Record<string, unknown>;
+if (typeof globalRecord.$state !== 'function') {
+  globalRecord.$state = <T>(initial: T): T => initial;
+}
 
 function translate(key: MessageKey, params?: Record<string, string | number>): string {
   const template = en[key];
@@ -25,6 +31,7 @@ const mockApp = {
 };
 
 const mockAskConfirm = mock(async (_options: ConfirmOptions): Promise<boolean> => true);
+const mockShowUndo = mock((_options: UndoToastOptions): string => 'toast-1');
 
 mock.module('#lib/i18n/index.svelte.js', () => ({
   t: translate
@@ -38,9 +45,19 @@ mock.module('./confirm.svelte.js', () => ({
   askConfirm: mockAskConfirm
 }));
 
-const { removeEntryGuarded, removeEntryRepeatGuarded, setEntryStatusGuarded } = await import(
-  './guarded-actions'
-);
+const { toast } = await import('./toast.svelte.js');
+const showUndoSpy = spyOn(toast, 'showUndo').mockImplementation(mockShowUndo);
+afterAll(() => {
+  showUndoSpy.mockRestore();
+});
+
+const {
+  removeEntryGuarded,
+  removeEntryRepeatGuarded,
+  removeEntryWithUndo,
+  setEntryStatusGuarded,
+  setEntryStatusWithUndo
+} = await import('./guarded-actions');
 
 function makeEntry(id: string, taskId: string): WeeklyPoolEntry {
   return { id, taskId } as unknown as WeeklyPoolEntry;
@@ -82,6 +99,9 @@ beforeEach(() => {
 
   mockAskConfirm.mockReset();
   mockAskConfirm.mockResolvedValue(true);
+
+  mockShowUndo.mockReset();
+  mockShowUndo.mockReturnValue('toast-1');
 });
 
 describe('removeEntryGuarded', () => {
@@ -254,5 +274,73 @@ describe('removeEntryRepeatGuarded', () => {
 
     expect(mockAskConfirm).toHaveBeenCalledTimes(1);
     expect(mockApp.removeEntryRepeat).toHaveBeenCalledWith('entry-1');
+  });
+});
+
+describe('removeEntryWithUndo', () => {
+  test('defers removal behind a 5s undo toast and commits via onCommit', async () => {
+    const id = removeEntryWithUndo(mockApp, 'entry-1', 'Solve quadratics');
+
+    expect(id).toBe('toast-1');
+    expect(mockApp.removeEntry).not.toHaveBeenCalled();
+    expect(mockShowUndo).toHaveBeenCalledTimes(1);
+
+    const options = mockShowUndo.mock.calls[0]?.[0];
+    expect(options).toBeDefined();
+    expect(options?.durationMs).toBe(5000);
+    expect(options?.kind).toBe('warning');
+    expect(options?.message).toBe(`${en['action.deleted']}: Solve quadratics`);
+    expect(options?.onCommit).toBeDefined();
+
+    await options?.onCommit?.();
+    expect(mockApp.removeEntry).toHaveBeenCalledTimes(1);
+    expect(mockApp.removeEntry).toHaveBeenCalledWith('entry-1');
+  });
+
+  test('falls back to generic deleted label when taskTitle is blank', () => {
+    removeEntryWithUndo(mockApp, 'entry-2', '   ');
+
+    const options = mockShowUndo.mock.calls[0]?.[0];
+    expect(options?.message).toBe(en['action.deleted']);
+  });
+});
+
+describe('setEntryStatusWithUndo', () => {
+  test('immediately updates status and restores prevStatus when onUndo runs', async () => {
+    const ok = await setEntryStatusWithUndo(mockApp, 'entry-1', 'done', 'todo', 'Solve quadratics');
+
+    expect(ok).toBe(true);
+    expect(mockApp.setEntryStatus).toHaveBeenCalledTimes(1);
+    expect(mockApp.setEntryStatus).toHaveBeenCalledWith('entry-1', 'done');
+    expect(mockShowUndo).toHaveBeenCalledTimes(1);
+
+    const options = mockShowUndo.mock.calls[0]?.[0];
+    expect(options).toBeDefined();
+    expect(options?.durationMs).toBe(5000);
+    expect(options?.kind).toBe('success');
+    expect(options?.message).toBe(`Solve quadratics · ${en['status.done']}`);
+    expect(options?.onUndo).toBeDefined();
+
+    await options?.onUndo?.();
+    expect(mockApp.setEntryStatus).toHaveBeenCalledTimes(2);
+    expect(mockApp.setEntryStatus).toHaveBeenLastCalledWith('entry-1', 'todo');
+  });
+
+  test('does not show undo toast when setEntryStatus returns false', async () => {
+    mockApp.setEntryStatus.mockResolvedValue(false);
+
+    const ok = await setEntryStatusWithUndo(mockApp, 'entry-1', 'skipped', 'in_progress', 'Task A');
+
+    expect(ok).toBe(false);
+    expect(mockApp.setEntryStatus).toHaveBeenCalledWith('entry-1', 'skipped');
+    expect(mockShowUndo).not.toHaveBeenCalled();
+  });
+
+  test('uses info kind and bare status label when taskTitle is blank for non-done status', async () => {
+    await setEntryStatusWithUndo(mockApp, 'entry-1', 'in_progress', 'todo', '');
+
+    const options = mockShowUndo.mock.calls[0]?.[0];
+    expect(options?.kind).toBe('info');
+    expect(options?.message).toBe(en['status.in_progress']);
   });
 });

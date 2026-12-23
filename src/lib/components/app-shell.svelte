@@ -41,6 +41,16 @@
   );
 
   let showWorkspaceSwitcher = $derived(app.workspaces.length > 1);
+  let activeTimerTask = $derived(
+    timer.taskId ? (app.tasks.find((item) => item.id === timer.taskId) ?? null) : null
+  );
+  let activeTimerStudyLinks = $derived(
+    (activeTimerTask?.studyLinks ?? []).map((link) => ({
+      id: link.id,
+      label: link.title,
+      url: link.url
+    }))
+  );
 
   $effect(() => {
     if (typeof window === 'undefined') return;
@@ -278,7 +288,11 @@
   <main class="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10">
     <div class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 md:py-8">
       <div class="mb-3 empty:hidden">
-        <OfflineBanner />
+        <OfflineBanner
+          pendingCount={app.offlinePendingCount}
+          syncing={app.offlineSyncing}
+          failedCount={app.offlineFailedCount}
+        />
       </div>
       {#if app.workspaceRole === 'viewer'}
         <div
@@ -371,7 +385,29 @@
 </Modal>
 
 <QuickAddSheet />
-<FocusTimer />
+<FocusTimer
+  subtasks={activeTimerTask?.subtasks ?? []}
+  studyLinks={activeTimerStudyLinks}
+  contextBookmark={activeTimerTask?.contextBookmark ?? null}
+  onToggleSubtask={(stepId) => {
+    if (activeTimerTask) void app.toggleTaskSubtask(activeTimerTask.id, stepId);
+  }}
+  onSaveBookmark={(text) => {
+    if (activeTimerTask) {
+      void app.setTaskBookmark(activeTimerTask.id, text.trim() === '' ? null : text);
+    }
+  }}
+  onCompleteWithDifficulty={async (difficulty, bookmark) => {
+    const entryId =
+      timer.entryId ??
+      (timer.taskId ? (app.weekEntries.find((entry) => entry.taskId === timer.taskId)?.id ?? null) : null);
+    if (entryId) {
+      const durationMinutes =
+        timer.elapsedSeconds > 0 ? Math.max(1, Math.round(timer.elapsedSeconds / 60)) : undefined;
+      await app.completeEntryWithDifficulty(entryId, difficulty, durationMinutes, bookmark);
+    }
+  }}
+/>
 <div
   class="pointer-events-none fixed inset-0 z-50 transition-transform {timer.open && timer.minimized
     ? '-translate-y-18 md:translate-y-0'

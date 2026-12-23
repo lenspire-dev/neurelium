@@ -5,6 +5,8 @@
   import type { Snippet } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
+  import { timer } from '#lib/state/timer.svelte.js';
+  import { toast } from '#lib/state/toast.svelte.js';
   import { i18n, t } from '#lib/i18n/index.svelte.js';
   import LoginScreen from '#lib/components/login-screen.svelte';
   import AppShell from '#lib/components/app-shell.svelte';
@@ -30,11 +32,28 @@
       lastSync = Date.now();
       void app.refresh();
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (timer.open && !timer.minimized) {
+        event.preventDefault();
+        timer.minimize();
+      }
+    };
+    const flushPending = () => {
+      void toast.flushPendingCommits();
+    };
+
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('focus', sync);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('beforeunload', flushPending);
+    window.addEventListener('pagehide', flushPending);
     return () => {
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('focus', sync);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('beforeunload', flushPending);
+      window.removeEventListener('pagehide', flushPending);
     };
   });
 </script>

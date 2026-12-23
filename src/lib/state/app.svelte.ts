@@ -33,6 +33,10 @@ import { calculateMilestoneProgress } from '#lib/domain/algorithms/milestone-pro
 import { categoryDescendantIds } from '#lib/presentation/tree.js';
 import { tasksToSchedule } from '#lib/domain/algorithms/week-selection.js';
 import type { ImportCategory } from '#lib/presentation/json-import.js';
+import {
+  isReviewDue,
+  nextReviewSchedule
+} from '#lib/domain/algorithms/spaced-repetition.js';
 import { recommendStudyTasks } from '#lib/domain/algorithms/recommendation.js';
 import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
 import type {
@@ -44,6 +48,7 @@ import type {
   LearnerWorkspaceSummary,
   Milestone,
   MilestoneProgress,
+  MilestoneStatus,
   RecommendationResult
 } from '#lib/domain/models/analytics.js';
 import type { CategoryColor } from '#lib/domain/models/category-color.js';
@@ -52,8 +57,12 @@ import type { IsoDate, WeekStart } from '#lib/domain/models/common.js';
 import type { ActivityLog } from '#lib/domain/models/execution.js';
 import type {
   Category,
+  DifficultyRating,
+  StudyResource,
   Task,
-  Topic
+  TaskStep,
+  Topic,
+  Weekday
 } from '#lib/domain/models/hierarchy.js';
 import type { PlanInfo } from '#lib/domain/models/plan.js';
 import type { WeeklyPoolEntry } from '#lib/domain/models/planning.js';
@@ -88,6 +97,7 @@ import {
   isUnauthorizedError
 } from '#lib/infrastructure/appwrite/errors.js';
 import { rowToTask } from '#lib/infrastructure/appwrite/mappers.js';
+import { createOfflineStore } from '#lib/infrastructure/offline/idb-store.js';
 import {
   addTaskToWeek,
   completeTask,
@@ -98,18 +108,31 @@ import {
   deleteCategorySubtree,
   deleteMilestone,
   deleteTask as deleteTaskUseCase,
+  materializeWeekHabits,
   removeRepeatedCompletion,
   removeWeeklyPoolEntry,
   repeatTaskCompletion,
   rolloverWeek,
-  setTaskStatus as setTaskStatusUseCase,
+  scheduleMilestoneMissingTasks,
   setActivityLogNote,
+  setEntryPlannedDate as setEntryPlannedDateUseCase,
+  setTaskStatus as setTaskStatusUseCase,
   setWeeklyEntryStatus,
   updateCategory,
   updateMilestone,
   updateTask,
   updateTopic
 } from '#lib/application/index.js';
+import { v3Prefs } from './v3-preferences.svelte.js';
+
+export interface TaskV3Options {
+  readonly estimatedMinutes?: number | null;
+  readonly recurrenceRule?: string | null;
+  readonly srEnabled?: boolean;
+  readonly subtasks?: readonly TaskStep[];
+  readonly studyLinks?: readonly StudyResource[];
+  readonly contextBookmark?: string | null;
+}
 
 type Infrastructure = ReturnType<typeof createAppwriteInfrastructureFromEnv>;
 type SessionState = 'loading' | 'signed-out' | 'signed-in';
@@ -182,6 +205,9 @@ export class AppStore {
   private busyCount = $state(0);
   error = $state<string | null>(null);
   initialized = $state(false);
+  offlinePendingCount = $state(0);
+  offlineSyncing = $state(false);
+  offlineFailedCount = $state(0);
 
   private infrastructure: Infrastructure | null = null;
   private initPromise: Promise<void> | null = null;
@@ -196,6 +222,10 @@ export class AppStore {
 
   get busy(): boolean {
     return this.busyCount > 0;
+  }
+
+  get dueReviewTasks(): readonly Task[] {
+    return this.tasks.filter((task) => isReviewDue(task, this.today));
   }
 
   async init(): Promise<void> {
@@ -423,6 +453,13 @@ export class AppStore {
     weekStartsOn?: WorkspaceWeekStart;
     categoryOverrideMode?: Workspace['categoryOverrideMode'];
     dailyTargetPercent?: number;
+    dailyCapacityWeekday?: number | null;
+    dailyCapacityWeekend?: number | null;
+    restDays?: readonly Weekday[];
+    holidayDates?: readonly IsoDate[];
+    frozenDates?: readonly IsoDate[];
+    streakFreezesRemaining?: number | null;
+    simpleMode?: boolean;
   }): Promise<boolean> {
     const current = this.workspace;
     if (current === null) return false;
@@ -431,6 +468,27 @@ export class AppStore {
         throw new Error(t('error.ownerSettings'));
       }
       const infra = this.requireInfrastructure();
+      const dailyCapacityWeekday =
+        input.dailyCapacityWeekday !== undefined
+          ? input.dailyCapacityWeekday
+          : current.dailyCapacityWeekday;
+      const dailyCapacityWeekend =
+        input.dailyCapacityWeekend !== undefined
+          ? input.dailyCapacityWeekend
+          : current.dailyCapacityWeekend;
+      const restDays = input.restDays !== undefined ? input.restDays : current.restDays;
+      const holidayDates =
+        input.holidayDates !== undefined ? input.holidayDates : current.holidayDates;
+      const frozenDates =
+        input.frozenDates !== undefined ? input.frozenDates : current.frozenDates;
+      const streakFreezesRemaining =
+        input.streakFreezesRemaining !== undefined
+          ? input.streakFreezesRemaining
+          : current.streakFreezesRemaining;
+      const inboxTopicId = current.inboxTopicId;
+      const simpleMode =
+        input.simpleMode !== undefined ? input.simpleMode : current.simpleMode;
+
       const workspace: Workspace = {
         id: current.id,
         name: input.name?.trim() || current.name,
@@ -441,12 +499,21 @@ export class AppStore {
         dailyTargetPercent: normalizeDailyTargetPercent(
           input.dailyTargetPercent ?? current.dailyTargetPercent
         ),
+        ...(dailyCapacityWeekday !== undefined ? { dailyCapacityWeekday } : {}),
+        ...(dailyCapacityWeekend !== undefined ? { dailyCapacityWeekend } : {}),
+        ...(restDays !== undefined ? { restDays } : {}),
+        ...(holidayDates !== undefined ? { holidayDates } : {}),
+        ...(frozenDates !== undefined ? { frozenDates } : {}),
+        ...(streakFreezesRemaining !== undefined ? { streakFreezesRemaining } : {}),
+        ...(inboxTopicId !== undefined ? { inboxTopicId } : {}),
+        ...(simpleMode !== undefined ? { simpleMode } : {}),
         createdAt: current.createdAt,
         updatedAt: infra.clock.now().toISOString()
       };
       const saved = await infra.workspaces.save(workspace);
       if (this.workspace?.id === saved.id) {
         this.workspace = saved;
+        this.recomputeDerived();
       }
       this.workspaces = this.workspaces.map((item) =>
         item.id === saved.id ? saved : item
@@ -458,6 +525,27 @@ export class AppStore {
         entityName: saved.name
       });
     });
+  }
+
+  async toggleRestDay(weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6): Promise<boolean> {
+    const current = this.workspace;
+    if (current === null) return false;
+    const existing = current.restDays ?? [];
+    const next = existing.includes(weekday)
+      ? existing.filter((day) => day !== weekday)
+      : ([...existing, weekday].sort((a, b) => a - b) as Weekday[]);
+    return this.updateWorkspaceSettings({ restDays: next });
+  }
+
+  async toggleTodayRestDay(): Promise<boolean> {
+    const current = this.workspace;
+    if (current === null) return false;
+    const existing = current.holidayDates ?? [];
+    const today = this.today;
+    const next = existing.includes(today)
+      ? existing.filter((date) => date !== today)
+      : [...existing, today].sort();
+    return this.updateWorkspaceSettings({ holidayDates: next });
   }
 
   async loadMembers(): Promise<void> {
@@ -1079,6 +1167,9 @@ export class AppStore {
     const firstDone = this.firstDoneDates();
     const taskWeight = new Map(this.tasks.map((task) => [task.id, task.taskWeight]));
     const daily = normalizeDailyTargetPercent(this.workspace?.dailyTargetPercent);
+    const restWeekdays = this.workspace?.restDays;
+    const holidayDates = this.workspace?.holidayDates;
+    const frozenDates = this.workspace?.frozenDates;
     const thisWeek = startOfWeek(this.today);
     let week = thisWeek;
     for (let index = 1; index < weeks; index += 1) week = previousWeekStart(week);
@@ -1096,7 +1187,10 @@ export class AppStore {
               entry.status === 'done'
                 ? (firstDone.get(entry.id) ?? entry.completedDate ?? null)
                 : null
-          }))
+          })),
+          ...(restWeekdays !== undefined ? { restWeekdays } : {}),
+          ...(holidayDates !== undefined ? { holidayDates } : {}),
+          ...(frozenDates !== undefined ? { frozenDates } : {})
         })
       );
     }
@@ -1408,6 +1502,455 @@ export class AppStore {
         }
       )
     );
+  }
+
+  async toggleTaskSubtask(taskId: string, stepId: string): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const task = this.tasks.find((item) => item.id === taskId);
+    if (task === undefined) return false;
+    const steps = task.subtasks ?? [];
+    if (!steps.some((step) => step.id === stepId)) return false;
+
+    const prevTask: Task = { ...task };
+    const nextSubtasks: TaskStep[] = steps.map((step) =>
+      step.id === stepId ? { ...step, done: !step.done } : step
+    );
+    this.tasks = this.upsert(this.tasks, { ...task, subtasks: nextSubtasks });
+    this.recomputeDerived();
+
+    return this.queueWrite(`task:${taskId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await updateTask(
+            {
+              categories: infra.categories,
+              topics: infra.topics,
+              tasks: infra.tasks,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: asTaskId(taskId), subtasks: nextSubtasks }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, saved);
+          this.recomputeDerived();
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, prevTask);
+          this.recomputeDerived();
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async addTaskSubtask(taskId: string, title: string): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const trimmed = title.trim();
+    if (trimmed.length === 0) return false;
+    const task = this.tasks.find((item) => item.id === taskId);
+    if (task === undefined) return false;
+    const steps = task.subtasks ?? [];
+    if (steps.length >= 30) return false;
+
+    const prevTask: Task = { ...task };
+    const stepId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : (this.infrastructure?.ids.next() ?? `${Date.now()}-${steps.length}`);
+    const nextSubtasks: TaskStep[] = [
+      ...steps,
+      { id: stepId, title: trimmed, done: false, order: steps.length }
+    ];
+    this.tasks = this.upsert(this.tasks, { ...task, subtasks: nextSubtasks });
+    this.recomputeDerived();
+
+    return this.queueWrite(`task:${taskId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await updateTask(
+            {
+              categories: infra.categories,
+              topics: infra.topics,
+              tasks: infra.tasks,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: asTaskId(taskId), subtasks: nextSubtasks }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, saved);
+          this.recomputeDerived();
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, prevTask);
+          this.recomputeDerived();
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async removeTaskSubtask(taskId: string, stepId: string): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const task = this.tasks.find((item) => item.id === taskId);
+    if (task === undefined) return false;
+    const steps = task.subtasks ?? [];
+    if (!steps.some((step) => step.id === stepId)) return false;
+
+    const prevTask: Task = { ...task };
+    const nextSubtasks: TaskStep[] = steps
+      .filter((step) => step.id !== stepId)
+      .map((step, index) => ({ ...step, order: index }));
+    this.tasks = this.upsert(this.tasks, { ...task, subtasks: nextSubtasks });
+    this.recomputeDerived();
+
+    return this.queueWrite(`task:${taskId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await updateTask(
+            {
+              categories: infra.categories,
+              topics: infra.topics,
+              tasks: infra.tasks,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: asTaskId(taskId), subtasks: nextSubtasks }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, saved);
+          this.recomputeDerived();
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, prevTask);
+          this.recomputeDerived();
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async setTaskBookmark(taskId: string, bookmark: string | null): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const task = this.tasks.find((item) => item.id === taskId);
+    if (task === undefined) return false;
+
+    const trimmed = bookmark === null ? '' : bookmark.trim();
+    const normalized = trimmed.length === 0 ? null : trimmed.slice(0, 512);
+    const prevTask: Task = { ...task };
+    this.tasks = this.upsert(this.tasks, { ...task, contextBookmark: normalized });
+
+    return this.queueWrite(`task:${taskId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await updateTask(
+            {
+              categories: infra.categories,
+              topics: infra.topics,
+              tasks: infra.tasks,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: asTaskId(taskId), contextBookmark: normalized }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, saved);
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, prevTask);
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async setTaskStudyLinks(
+    taskId: string,
+    links: readonly { id: string; title: string; url: string }[]
+  ): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const task = this.tasks.find((item) => item.id === taskId);
+    if (task === undefined) return false;
+
+    const prevTask: Task = { ...task };
+    this.tasks = this.upsert(this.tasks, { ...task, studyLinks: links });
+
+    return this.queueWrite(`task:${taskId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await updateTask(
+            {
+              categories: infra.categories,
+              topics: infra.topics,
+              tasks: infra.tasks,
+              clock: infra.clock,
+              ids: infra.ids
+            },
+            { workspaceId, taskId: asTaskId(taskId), studyLinks: links }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, saved);
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.tasks = this.upsert(this.tasks, prevTask);
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async completeEntryWithDifficulty(
+    entryId: string,
+    difficulty: DifficultyRating,
+    durationMinutes?: number,
+    bookmark?: string
+  ): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const id = asWeeklyPoolEntryId(entryId);
+    const entry =
+      this.weekEntries.find((item) => item.id === id) ??
+      this.allEntries.find((item) => item.id === id);
+    if (entry === undefined) return false;
+
+    const bookmarkSnapshot =
+      bookmark === undefined
+        ? undefined
+        : bookmark.trim().length === 0
+          ? null
+          : bookmark.trim().slice(0, 512);
+    const today = this.today;
+    const weekStartsOn = this.workspace?.weekStartsOn;
+
+    return this.queueWrite(`entry:${entryId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const alreadyDone = entry.status === 'done' || entry.completedDate !== null;
+
+          if (!alreadyDone) {
+            const log = await completeTask(
+              {
+                tasks: infra.tasks,
+                weeklyPool: infra.weeklyPool,
+                activityLogs: infra.activityLogs,
+                topics: infra.topics,
+                categories: infra.categories,
+                clock: infra.clock,
+                ids: infra.ids
+              },
+              {
+                workspaceId,
+                taskId: entry.taskId,
+                weekStart: entry.weekStart,
+                completedDate: today,
+                entryId: entry.id,
+                difficultyRating: difficulty,
+                ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+                ...(bookmarkSnapshot !== undefined ? { bookmarkSnapshot } : {}),
+                ...(weekStartsOn !== undefined ? { weekStartsOn } : {})
+              }
+            );
+            if (this.workspace?.id !== workspaceId) return;
+            this.replaceEntry({ ...entry, status: 'done', completedDate: today });
+            this.activityLogs = this.upsert(this.activityLogs, log);
+
+            const refreshedTask = await infra.tasks.findById(workspaceId, entry.taskId);
+            if (refreshedTask !== null) {
+              const savedTask =
+                bookmarkSnapshot !== undefined
+                  ? await infra.tasks.save({
+                      ...refreshedTask,
+                      contextBookmark: bookmarkSnapshot,
+                      difficulty,
+                      updatedAt: infra.clock.now().toISOString()
+                    })
+                  : refreshedTask.difficulty !== difficulty
+                    ? await infra.tasks.save({
+                        ...refreshedTask,
+                        difficulty,
+                        updatedAt: infra.clock.now().toISOString()
+                      })
+                    : refreshedTask;
+              if (this.workspace?.id === workspaceId) {
+                this.tasks = this.upsert(this.tasks, savedTask);
+              }
+            }
+            this.recomputeDerived();
+            await this.recordCompletionEvent(log, 'completed');
+            return;
+          }
+
+          const latestLog = this.latestEntryLog(entryId);
+          if (latestLog !== undefined) {
+            const savedLog = await infra.activityLogs.save({
+              ...latestLog,
+              difficultyRating: difficulty,
+              ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+              ...(bookmarkSnapshot !== undefined ? { bookmarkSnapshot } : {})
+            });
+            if (this.workspace?.id === workspaceId) {
+              this.activityLogs = this.upsert(this.activityLogs, savedLog);
+            }
+          }
+
+          const existingTask =
+            (await infra.tasks.findById(workspaceId, entry.taskId)) ??
+            this.tasks.find((item) => item.id === entry.taskId) ??
+            null;
+          if (existingTask !== null) {
+            const completedDate = entry.completedDate ?? today;
+            const srPatch = existingTask.srEnabled
+              ? nextReviewSchedule(existingTask, completedDate, difficulty)
+              : null;
+            const savedTask = await infra.tasks.save({
+              ...existingTask,
+              difficulty,
+              ...(bookmarkSnapshot !== undefined ? { contextBookmark: bookmarkSnapshot } : {}),
+              ...(srPatch !== null
+                ? {
+                    srStage: srPatch.srStage,
+                    srIntervalDays: srPatch.srIntervalDays,
+                    srDueDate: srPatch.srDueDate
+                  }
+                : {}),
+              updatedAt: infra.clock.now().toISOString()
+            });
+            if (this.workspace?.id === workspaceId) {
+              this.tasks = this.upsert(this.tasks, savedTask);
+            }
+          }
+
+          if (this.workspace?.id === workspaceId) {
+            this.recomputeDerived();
+          }
+        },
+        () => {
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async setEntryPlannedDate(entryId: string, plannedDate: IsoDate | null): Promise<boolean> {
+    const workspaceId = this.workspace?.id;
+    if (workspaceId === undefined) return false;
+    const id = asWeeklyPoolEntryId(entryId);
+    const entry =
+      this.weekEntries.find((item) => item.id === id) ??
+      this.allEntries.find((item) => item.id === id);
+    if (entry === undefined) return false;
+
+    const prevEntry: WeeklyPoolEntry = { ...entry };
+    this.replaceEntry({ ...entry, plannedDate });
+    this.recomputeDerived();
+
+    return this.queueWrite(`entry:${entryId}`, () =>
+      this.withBusy(
+        async () => {
+          const infra = this.requireInfrastructure();
+          const saved = await setEntryPlannedDateUseCase(
+            { weeklyPool: infra.weeklyPool },
+            { workspaceId, entryId: id, plannedDate }
+          );
+          if (this.workspace?.id !== workspaceId) return;
+          this.replaceEntry(saved);
+          this.recomputeDerived();
+        },
+        () => {
+          if (this.workspace?.id !== workspaceId) return;
+          this.replaceEntry(prevEntry);
+          this.recomputeDerived();
+          this.scheduleRefresh();
+        }
+      )
+    );
+  }
+
+  async materializeCurrentWeekHabits(): Promise<number> {
+    if (this.workspace === null) return 0;
+    let createdCount = 0;
+    const weekStart = this.weekStart;
+    const weekStartsOn = this.workspace.weekStartsOn;
+    await this.persist(async (infra, workspaceId) => {
+      const created = await materializeWeekHabits(
+        {
+          weeklyPool: infra.weeklyPool,
+          tasks: infra.tasks,
+          clock: infra.clock,
+          ids: infra.ids
+        },
+        {
+          workspaceId,
+          weekStart,
+          ...(weekStartsOn !== undefined ? { weekStartsOn } : {})
+        }
+      );
+      if (this.workspace?.id !== workspaceId) return;
+      for (const entry of created) {
+        this.replaceEntry(entry);
+      }
+      createdCount = created.length;
+      if (createdCount > 0) {
+        this.recomputeDerived();
+      }
+    });
+    return createdCount;
+  }
+
+  async scheduleMilestoneMissingTasksToWeek(
+    milestoneId: string,
+    maxTasks = 5
+  ): Promise<number> {
+    if (this.workspace === null) return 0;
+    let createdCount = 0;
+    const weekStart = this.weekStart;
+    const weekStartsOn = this.workspace.weekStartsOn;
+    await this.persist(async (infra, workspaceId) => {
+      const created = await scheduleMilestoneMissingTasks(
+        {
+          milestones: infra.milestones,
+          categories: infra.categories,
+          topics: infra.topics,
+          tasks: infra.tasks,
+          weeklyPool: infra.weeklyPool,
+          clock: infra.clock,
+          ids: infra.ids
+        },
+        {
+          workspaceId,
+          milestoneId: asMilestoneId(milestoneId),
+          weekStart,
+          maxTasks,
+          ...(weekStartsOn !== undefined ? { weekStartsOn } : {})
+        }
+      );
+      if (this.workspace?.id !== workspaceId) return;
+      for (const entry of created) {
+        this.replaceEntry(entry);
+      }
+      createdCount = created.length;
+      if (createdCount > 0) {
+        this.recomputeDerived();
+      }
+    });
+    return createdCount;
   }
 
   async addCategory(
@@ -1859,7 +2402,8 @@ export class AppStore {
     taskWeight: WeightGrade,
     icon: string | null = null,
     status: TaskStatus = 'todo',
-    doneDate: string | null = null
+    doneDate: string | null = null,
+    v3?: TaskV3Options
   ): Promise<string | null> {
     let createdId: string | null = null;
     await this.persist(async (infra, workspaceId) => {
@@ -1871,7 +2415,21 @@ export class AppStore {
           clock: infra.clock,
           ids: infra.ids
         },
-        { workspaceId, topicId, title, icon, taskWeight }
+        {
+          workspaceId,
+          topicId,
+          title,
+          icon,
+          taskWeight,
+          ...(v3?.estimatedMinutes !== undefined
+            ? { estimatedMinutes: v3.estimatedMinutes }
+            : {}),
+          ...(v3?.recurrenceRule !== undefined ? { recurrenceRule: v3.recurrenceRule } : {}),
+          ...(v3?.srEnabled !== undefined ? { srEnabled: v3.srEnabled } : {}),
+          ...(v3?.subtasks !== undefined ? { subtasks: v3.subtasks } : {}),
+          ...(v3?.studyLinks !== undefined ? { studyLinks: v3.studyLinks } : {}),
+          ...(v3?.contextBookmark !== undefined ? { contextBookmark: v3.contextBookmark } : {})
+        }
       );
       if (status !== 'todo' || doneDate !== null) {
         task = await setTaskStatusUseCase(
@@ -2045,7 +2603,8 @@ export class AppStore {
     taskWeight: WeightGrade,
     icon: string | null = null,
     status: TaskStatus = 'todo',
-    doneDate: string | null = null
+    doneDate: string | null = null,
+    v3?: TaskV3Options
   ): Promise<boolean> {
     return this.persist(async (infra, workspaceId) => {
       const id = asTaskId(taskId);
@@ -2057,7 +2616,21 @@ export class AppStore {
           clock: infra.clock,
           ids: infra.ids
         },
-        { workspaceId, taskId: id, title, icon, taskWeight }
+        {
+          workspaceId,
+          taskId: id,
+          title,
+          icon,
+          taskWeight,
+          ...(v3?.estimatedMinutes !== undefined
+            ? { estimatedMinutes: v3.estimatedMinutes }
+            : {}),
+          ...(v3?.recurrenceRule !== undefined ? { recurrenceRule: v3.recurrenceRule } : {}),
+          ...(v3?.srEnabled !== undefined ? { srEnabled: v3.srEnabled } : {}),
+          ...(v3?.subtasks !== undefined ? { subtasks: v3.subtasks } : {}),
+          ...(v3?.studyLinks !== undefined ? { studyLinks: v3.studyLinks } : {}),
+          ...(v3?.contextBookmark !== undefined ? { contextBookmark: v3.contextBookmark } : {})
+        }
       );
       task = await setTaskStatusUseCase(
         { tasks: infra.tasks, clock: infra.clock },
@@ -2075,6 +2648,8 @@ export class AppStore {
     scope: Milestone['scope'];
     targetPercentage: number;
     dueDate: IsoDate;
+    startDate?: IsoDate | null;
+    status?: MilestoneStatus;
   }): Promise<boolean> {
     return this.persist(async (infra, workspaceId) => {
       const milestone = await createMilestone(
@@ -2104,6 +2679,8 @@ export class AppStore {
     title: string;
     targetPercentage: number;
     dueDate: IsoDate;
+    startDate?: IsoDate | null;
+    status?: MilestoneStatus;
   }): Promise<boolean> {
     return this.persist(async (infra, workspaceId) => {
       const milestone = await updateMilestone(
@@ -2119,7 +2696,9 @@ export class AppStore {
           milestoneId: asMilestoneId(input.milestoneId),
           title: input.title,
           targetPercentage: input.targetPercentage,
-          dueDate: input.dueDate
+          dueDate: input.dueDate,
+          ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
+          ...(input.status !== undefined ? { status: input.status } : {})
         }
       );
       if (this.workspace?.id !== workspaceId) return;
@@ -2395,6 +2974,28 @@ export class AppStore {
     this.allEntries = allEntries;
     this.applyWeekEntries(allEntries.filter((entry) => entry.weekStart === this.weekStart));
     this.startRealtime();
+    void this.persistOfflineSnapshot(workspaceId);
+  }
+
+  private async persistOfflineSnapshot(workspaceId: Workspace['id']): Promise<void> {
+    try {
+      const store = createOfflineStore();
+      await store.putSnapshot({
+        workspaceId,
+        savedAt: Date.now(),
+        data: {
+          workspace: this.workspace,
+          categories: this.categories,
+          topics: this.topics,
+          tasks: this.tasks,
+          milestones: this.milestones,
+          activityLogs: this.activityLogs,
+          allEntries: this.allEntries
+        }
+      });
+    } catch {
+      /* IndexedDB / private browsing may be unavailable */
+    }
   }
 
   private async loadWeek(token: number): Promise<void> {
@@ -2443,6 +3044,8 @@ export class AppStore {
   }
 
   private recomputeDerived(): void {
+    const focusCategoryId =
+      v3Prefs.focusCategoryId === null ? null : asCategoryId(v3Prefs.focusCategoryId);
     this.recommendation = recommendStudyTasks({
       weekStart: this.weekStart,
       today: this.today,
@@ -2450,15 +3053,25 @@ export class AppStore {
       tasks: this.tasks,
       topics: this.topics,
       categories: this.categories,
-      activityLogs: this.activityLogs
+      activityLogs: this.activityLogs,
+      milestones: this.milestones,
+      options: {
+        strategy: v3Prefs.recommendationStrategy,
+        focusCategoryId,
+        lowEnergyMode: v3Prefs.lowEnergyMode
+      }
     });
+    const restWeekdays = this.workspace?.restDays;
+    const holidayDates = this.workspace?.holidayDates;
     this.milestoneProgress = this.milestones.map((milestone) =>
       calculateMilestoneProgress({
         milestone,
         today: this.today,
         categories: this.categories,
         topics: this.topics,
-        tasks: this.tasks
+        tasks: this.tasks,
+        ...(restWeekdays !== undefined ? { restWeekdays } : {}),
+        ...(holidayDates !== undefined ? { holidayDates } : {})
       })
     );
   }
@@ -2617,7 +3230,17 @@ export class AppStore {
               workspaceId: task.workspaceId,
               taskId: task.id,
               status: task.status,
-              doneDate: task.doneDate
+              doneDate: task.doneDate,
+              ...(task.srStage !== undefined ? { srStage: task.srStage } : {}),
+              ...(task.srIntervalDays !== undefined
+                ? { srIntervalDays: task.srIntervalDays }
+                : {}),
+              ...(task.srDueDate !== undefined ? { srDueDate: task.srDueDate } : {}),
+              ...(task.difficulty !== undefined ? { difficulty: task.difficulty } : {}),
+              ...(task.contextBookmark !== undefined
+                ? { contextBookmark: task.contextBookmark }
+                : {}),
+              ...(task.subtasks !== undefined ? { subtasks: task.subtasks } : {})
             });
             return rowToTask(row);
           }

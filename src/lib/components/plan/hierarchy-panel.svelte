@@ -46,7 +46,7 @@
 import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   import { DEFAULT_WEIGHT_GRADE, normalizeWeightGrade, type WeightGrade } from '#lib/domain/models/weight.js';
   import type { TaskStatus } from '#lib/domain/models/task-status.js';
-  import type { Category, Task, Topic } from '#lib/domain/models/hierarchy.js';
+  import type { Category, StudyResource, Task, TaskStep, Topic } from '#lib/domain/models/hierarchy.js';
   import { asCategoryId, asTopicId, type CategoryId } from '#lib/domain/models/identifiers.js';
   import {
     CalendarPlus,
@@ -94,6 +94,15 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let taskWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
   let taskStatus = $state<TaskStatus>('todo');
   let taskDoneDate = $state('');
+  let taskEstimatedMinutes = $state('');
+  let taskRecurrenceRule = $state('');
+  let taskSrEnabled = $state(false);
+  let taskSubtasks = $state<TaskStep[]>([]);
+  let newSubtaskTitle = $state('');
+  let taskStudyLinks = $state<StudyResource[]>([]);
+  let newLinkTitle = $state('');
+  let newLinkUrl = $state('');
+  let taskDetailsOpen = $state(false);
   let taskFormError = $state<string | null>(null);
 
   let taskSort = $state<TaskSortKey>('created');
@@ -287,6 +296,69 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     topicDialogOpen = true;
   }
 
+  const MAX_TASK_SUBTASKS = 30;
+  const MAX_TASK_STUDY_LINKS = 10;
+
+  function makeInlineId(prefix: string): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `${prefix}-${crypto.randomUUID()}`;
+    }
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function addSubtask() {
+    const trimmed = newSubtaskTitle.trim();
+    if (trimmed === '' || taskSubtasks.length >= MAX_TASK_SUBTASKS) return;
+    taskSubtasks = [
+      ...taskSubtasks,
+      {
+        id: makeInlineId('step'),
+        title: trimmed,
+        done: false,
+        order: taskSubtasks.length
+      }
+    ];
+    newSubtaskTitle = '';
+    taskFormError = null;
+  }
+
+  function removeSubtask(id: string) {
+    taskSubtasks = taskSubtasks
+      .filter((step) => step.id !== id)
+      .map((step, index) => ({ ...step, order: index }));
+  }
+
+  function addStudyLink() {
+    const title = newLinkTitle.trim();
+    const url = newLinkUrl.trim();
+    if (title === '' || url === '' || taskStudyLinks.length >= MAX_TASK_STUDY_LINKS) return;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        taskFormError = 'Link geçerli bir https:// adresi olmalıdır.';
+        return;
+      }
+    } catch {
+      taskFormError = 'Link geçerli bir https:// adresi olmalıdır.';
+      return;
+    }
+    taskStudyLinks = [
+      ...taskStudyLinks,
+      {
+        id: makeInlineId('link'),
+        title,
+        url
+      }
+    ];
+    newLinkTitle = '';
+    newLinkUrl = '';
+    taskFormError = null;
+  }
+
+  function removeStudyLink(id: string) {
+    taskStudyLinks = taskStudyLinks.filter((link) => link.id !== id);
+  }
+
   function openTaskCreate(topicId: string) {
     taskEditing = null;
     taskTopicId = topicId;
@@ -295,6 +367,15 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     taskWeight = DEFAULT_WEIGHT_GRADE;
     taskStatus = 'todo';
     taskDoneDate = '';
+    taskEstimatedMinutes = '';
+    taskRecurrenceRule = '';
+    taskSrEnabled = false;
+    taskSubtasks = [];
+    newSubtaskTitle = '';
+    taskStudyLinks = [];
+    newLinkTitle = '';
+    newLinkUrl = '';
+    taskDetailsOpen = false;
     taskFormError = null;
     taskDialogOpen = true;
   }
@@ -307,6 +388,32 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     taskWeight = normalizeWeightGrade(task.taskWeight);
     taskStatus = task.status;
     taskDoneDate = task.doneDate ?? '';
+    taskEstimatedMinutes =
+      task.estimatedMinutes !== undefined && task.estimatedMinutes !== null
+        ? String(task.estimatedMinutes)
+        : '';
+    taskRecurrenceRule = task.recurrenceRule ?? '';
+    taskSrEnabled = task.srEnabled ?? false;
+    taskSubtasks = (task.subtasks ?? []).map((step, index) => ({
+      id: step.id,
+      title: step.title,
+      done: step.done,
+      order: index
+    }));
+    newSubtaskTitle = '';
+    taskStudyLinks = (task.studyLinks ?? []).map((link) => ({
+      id: link.id,
+      title: link.title,
+      url: link.url
+    }));
+    newLinkTitle = '';
+    newLinkUrl = '';
+    taskDetailsOpen =
+      taskEstimatedMinutes !== '' ||
+      taskRecurrenceRule !== '' ||
+      taskSrEnabled ||
+      taskSubtasks.length > 0 ||
+      taskStudyLinks.length > 0;
     taskFormError = null;
     taskDialogOpen = true;
   }
@@ -377,6 +484,38 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       return;
     }
     if (taskTopicId === '') return;
+
+    const rawMinutes = String(taskEstimatedMinutes).trim();
+    let estimatedMinutes: number | null = null;
+    if (rawMinutes !== '') {
+      const parsed = Number(rawMinutes);
+      if (!Number.isInteger(parsed) || parsed < 5 || parsed > 480) {
+        taskFormError = 'Tahmini süre 5 ile 480 dakika arasında bir tam sayı olmalıdır.';
+        return;
+      }
+      estimatedMinutes = parsed;
+    }
+
+    const recurrenceRule = taskRecurrenceRule.trim() === '' ? null : taskRecurrenceRule.trim();
+    const subtasks: readonly TaskStep[] = taskSubtasks.map((step, index) => ({
+      id: step.id,
+      title: step.title,
+      done: step.done,
+      order: index
+    }));
+    const studyLinks: readonly StudyResource[] = taskStudyLinks.map((link) => ({
+      id: link.id,
+      title: link.title,
+      url: link.url
+    }));
+    const v3Options = {
+      estimatedMinutes,
+      recurrenceRule,
+      srEnabled: taskSrEnabled,
+      subtasks,
+      studyLinks
+    };
+
     const doneDate = taskStatus === 'done' ? taskDoneDate || null : null;
     if (taskEditing !== null) {
       await app.updateTask(
@@ -385,7 +524,8 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         taskWeight,
         taskIcon,
         taskStatus,
-        doneDate
+        doneDate,
+        v3Options
       );
     } else {
       await app.addTask(
@@ -394,7 +534,8 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         taskWeight,
         taskIcon,
         taskStatus,
-        doneDate
+        doneDate,
+        v3Options
       );
     }
     if (app.error === null) {
@@ -1153,6 +1294,173 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         />
       </div>
     </div>
+    <details
+      class="rounded-xl border bg-muted/30 px-3 py-2"
+      bind:open={taskDetailsOpen}
+    >
+      <summary class="cursor-pointer select-none py-1 text-sm font-semibold text-foreground">
+        Çalışma Detayları: Süre, Tekrar, Alt Adımlar, Linkler
+      </summary>
+      <div class="mt-3 space-y-4 border-t pt-3">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1.5">
+            <Label for="task-estimated-minutes">Tahmini Süre (dk)</Label>
+            <Input
+              id="task-estimated-minutes"
+              type="number"
+              min={5}
+              max={480}
+              step={5}
+              placeholder="Örn. 30"
+              bind:value={taskEstimatedMinutes}
+              oninput={() => (taskFormError = null)}
+            />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="task-recurrence-rule">Tekrar Kuralı</Label>
+            <select
+              id="task-recurrence-rule"
+              class="select-field"
+              bind:value={taskRecurrenceRule}
+            >
+              <option value="">Yok</option>
+              <option value="daily">Her Gün</option>
+              <option value="weekdays:1,2,3,4,5">Hafta İçi</option>
+              <option value="times_per_week:3">Haftada 3</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="flex cursor-pointer items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            class="size-4 rounded border accent-primary"
+            bind:checked={taskSrEnabled}
+          />
+          <span>Aralıklı Tekrar (1 · 3 · 7 · 21 gün)</span>
+        </label>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <Label for="task-new-subtask">Alt Adımlar</Label>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {taskSubtasks.length}/{MAX_TASK_SUBTASKS}
+            </span>
+          </div>
+          {#if taskSubtasks.length > 0}
+            <ul class="space-y-1.5">
+              {#each taskSubtasks as step (step.id)}
+                <li class="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm">
+                  <span class="min-w-0 flex-1 truncate {step.done ? 'text-muted-foreground line-through' : ''}">
+                    {step.title}
+                  </span>
+                  <button
+                    type="button"
+                    class="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                    aria-label={`Alt adımı sil: ${step.title}`}
+                    onclick={() => removeSubtask(step.id)}
+                  >
+                    <X class="size-3.5" />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="flex items-center gap-1.5">
+            <Input
+              id="task-new-subtask"
+              bind:value={newSubtaskTitle}
+              placeholder="Alt adım ekle..."
+              maxlength={200}
+              disabled={taskSubtasks.length >= MAX_TASK_SUBTASKS}
+              onkeydown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addSubtask();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              class="size-10 shrink-0"
+              aria-label="Alt adım ekle"
+              disabled={newSubtaskTitle.trim() === '' || taskSubtasks.length >= MAX_TASK_SUBTASKS}
+              onclick={addSubtask}
+            >
+              <Plus class="size-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <Label for="task-new-link-title">Çalışma Linkleri</Label>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {taskStudyLinks.length}/{MAX_TASK_STUDY_LINKS}
+            </span>
+          </div>
+          {#if taskStudyLinks.length > 0}
+            <ul class="space-y-1.5">
+              {#each taskStudyLinks as link (link.id)}
+                <li class="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm">
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate font-medium">{link.title}</p>
+                    <p class="truncate text-xs text-muted-foreground">{link.url}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                    aria-label={`Linki sil: ${link.title}`}
+                    onclick={() => removeStudyLink(link.id)}
+                  >
+                    <X class="size-3.5" />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="grid gap-1.5 sm:grid-cols-[1fr_1fr_auto]">
+            <Input
+              id="task-new-link-title"
+              bind:value={newLinkTitle}
+              placeholder="Başlık"
+              maxlength={200}
+              disabled={taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
+              oninput={() => (taskFormError = null)}
+            />
+            <Input
+              id="task-new-link-url"
+              type="url"
+              bind:value={newLinkUrl}
+              placeholder="https://..."
+              disabled={taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
+              oninput={() => (taskFormError = null)}
+              onkeydown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addStudyLink();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              class="size-10 shrink-0"
+              aria-label="Çalışma linki ekle"
+              disabled={newLinkTitle.trim() === '' ||
+                newLinkUrl.trim() === '' ||
+                taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
+              onclick={addStudyLink}
+            >
+              <Plus class="size-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </details>
     {#if taskEditing !== null}
       <p class="text-xs text-muted-foreground">
         {t('h.createdAt', { date: formatTimestamp(taskEditing.createdAt) })} · {t('h.updatedAt', { date: formatTimestamp(taskEditing.updatedAt) })}

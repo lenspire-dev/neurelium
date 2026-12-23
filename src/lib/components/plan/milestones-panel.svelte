@@ -38,6 +38,7 @@
   let scopeKind = $state<'category' | 'topic'>('category');
   let scopeId = $state('');
   let targetPercentage = $state(100);
+  let startDate = $state('');
   let dueDate = $state(addDays(toIsoDate(new Date()), 30));
   let filter = $state<'active' | 'reached'>('active');
   let selectedId = $state<string | null>(null);
@@ -133,6 +134,7 @@
     scopeKind = 'category';
     scopeId = '';
     targetPercentage = 100;
+    startDate = '';
     dueDate = addDays(toIsoDate(new Date()), 30);
     formError = null;
     dialogOpen = true;
@@ -147,6 +149,7 @@
         ? milestone.scope.categoryId
         : milestone.scope.topicId;
     targetPercentage = milestone.targetPercentage;
+    startDate = milestone.startDate ?? '';
     dueDate = milestone.dueDate;
     formError = null;
     dialogOpen = true;
@@ -163,11 +166,17 @@
       formError = t('ms.chooseScope');
       return;
     }
+    const normalizedStartDate = startDate.trim() === '' ? null : startDate.trim();
+    if (normalizedStartDate !== null && normalizedStartDate > dueDate) {
+      formError = 'Başlangıç tarihi bitiş tarihinden sonra olamaz.';
+      return;
+    }
     if (editing !== null) {
       await app.updateMilestone({
         milestoneId: editing.id,
         title: title.trim(),
         targetPercentage: Number(targetPercentage) || 100,
+        startDate: normalizedStartDate,
         dueDate
       });
     } else {
@@ -179,6 +188,7 @@
         title: title.trim(),
         scope,
         targetPercentage: Number(targetPercentage) || 100,
+        startDate: normalizedStartDate,
         dueDate
       });
     }
@@ -385,26 +395,41 @@
         </div>
       {/if}
 
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <Label for="target">{t('ms.targetCompletion')}</Label>
+          <span class="text-sm font-medium tabular-nums">{formatPercent(targetPercentage)}</span>
+        </div>
+        <input
+          id="target"
+          type="range"
+          min="1"
+          max="100"
+          step="1"
+          bind:value={targetPercentage}
+          class="h-10 w-full cursor-pointer accent-primary"
+          aria-label={t('ms.targetCompletionLabel')}
+        />
+      </div>
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <Label for="target">{t('ms.targetCompletion')}</Label>
-            <span class="text-sm font-medium tabular-nums">{formatPercent(targetPercentage)}</span>
-          </div>
-          <input
-            id="target"
-            type="range"
-            min="1"
-            max="100"
-            step="1"
-            bind:value={targetPercentage}
-            class="h-10 w-full cursor-pointer accent-primary"
-            aria-label={t('ms.targetCompletionLabel')}
+          <Label for="milestone-start-date">Başlangıç Tarihi (isteğe bağlı)</Label>
+          <Input
+            id="milestone-start-date"
+            type="date"
+            bind:value={startDate}
+            oninput={() => (formError = null)}
           />
         </div>
         <div class="space-y-2">
           <Label for="due">{t('ms.dueDate')}</Label>
-          <Input id="due" type="date" bind:value={dueDate} required />
+          <Input
+            id="due"
+            type="date"
+            bind:value={dueDate}
+            required
+            oninput={() => (formError = null)}
+          />
         </div>
       </div>
       {#if formError}

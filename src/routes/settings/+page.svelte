@@ -10,6 +10,11 @@
     type NotificationType
   } from '#lib/state/notifications.svelte.js';
   import { theme } from '#lib/state/theme.svelte.js';
+  import { toast } from '#lib/state/toast.svelte.js';
+  import {
+    v3Prefs,
+    type RecommendationStrategyPref
+  } from '#lib/state/v3-preferences.svelte.js';
   import ThemeToggle from '#lib/components/theme-toggle.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -22,18 +27,54 @@
     Palette,
     RotateCcw,
     Send,
+    Sparkles,
     Trash2,
     UserRound,
     UserPlus,
     Users
   } from '@lucide/svelte';
   import type { CategoryOverrideMode } from '#lib/domain/models/category-status.js';
+  import type { Weekday } from '#lib/domain/models/hierarchy.js';
   import type { WorkspaceRole } from '#lib/domain/models/workspace-member.js';
+
+  const STRATEGY_OPTIONS: readonly {
+    readonly value: RecommendationStrategyPref;
+    readonly label: string;
+    readonly hint: string;
+  }[] = [
+    {
+      value: 'balanced',
+      label: 'Dengeli',
+      hint: 'Tüm dersler arasında dengeli ilerleme önerir.'
+    },
+    {
+      value: 'deadline',
+      label: 'Acil Hedef',
+      hint: 'Yaklaşan hedef tarihlerine ve tekrarlara öncelik verir.'
+    },
+    {
+      value: 'focus-category',
+      label: 'Tek Ders',
+      hint: 'Seçtiğin tek bir derse odaklanan görevleri öne çıkarır.'
+    }
+  ];
+
+  const REST_DAY_OPTIONS: readonly { readonly day: Weekday; readonly label: string }[] = [
+    { day: 1, label: 'Pzt' },
+    { day: 2, label: 'Sal' },
+    { day: 3, label: 'Çar' },
+    { day: 4, label: 'Per' },
+    { day: 5, label: 'Cum' },
+    { day: 6, label: 'Cmt' },
+    { day: 0, label: 'Paz' }
+  ];
 
   let loadedWorkspaceId = $state<string | null>(null);
   let workspaceName = $state('');
   let categoryOverrideMode = $state<CategoryOverrideMode>('any');
   let dailyTargetPercent = $state(15);
+  let dailyCapacityWeekday = $state(120);
+  let dailyCapacityWeekend = $state(240);
   let membersLoadedFor = $state<string | null>(null);
   let inviteEmail = $state('');
   let inviteRole = $state<Exclude<WorkspaceRole, 'owner'>>('member');
@@ -42,6 +83,12 @@
   let inviteSuccess = $state<string | null>(null);
   let testNotifSent = $state(false);
   let sendingTestNotif = $state(false);
+
+  const rootCategories = $derived(app.categories.filter((category) => category.parentId === null));
+  const restDays = $derived(app.workspace?.restDays ?? []);
+  const activeStrategyHint = $derived(
+    STRATEGY_OPTIONS.find((option) => option.value === v3Prefs.recommendationStrategy)?.hint ?? ''
+  );
 
   onMount(() => {
     notifications.load();
@@ -83,6 +130,8 @@
     workspaceName = workspace.name;
     categoryOverrideMode = workspace.categoryOverrideMode ?? 'any';
     dailyTargetPercent = workspace.dailyTargetPercent ?? 15;
+    dailyCapacityWeekday = workspace.dailyCapacityWeekday ?? 120;
+    dailyCapacityWeekend = workspace.dailyCapacityWeekend ?? 240;
     workspaceSuccess = null;
     memberSuccess = null;
     inviteSuccess = null;
@@ -94,6 +143,36 @@
     membersLoadedFor = workspace.id;
     void app.loadMembers();
   });
+
+  function selectStrategy(strategy: RecommendationStrategyPref) {
+    if (strategy === 'focus-category') {
+      const nextFocusId = v3Prefs.focusCategoryId ?? rootCategories[0]?.id ?? null;
+      v3Prefs.setRecommendationStrategy(strategy, nextFocusId);
+    } else {
+      v3Prefs.setRecommendationStrategy(strategy);
+    }
+  }
+
+  async function saveDailyCapacity() {
+    const weekday = Math.max(15, Math.min(720, Math.round(Number(dailyCapacityWeekday) || 120)));
+    const weekend = Math.max(15, Math.min(720, Math.round(Number(dailyCapacityWeekend) || 240)));
+    dailyCapacityWeekday = weekday;
+    dailyCapacityWeekend = weekend;
+    const ok = await app.updateWorkspaceSettings({
+      dailyCapacityWeekday: weekday,
+      dailyCapacityWeekend: weekend
+    });
+    if (ok && app.error === null) {
+      toast.show('Günlük çalışma kapasitesi kaydedildi.', 'success');
+    }
+  }
+
+  async function handleToggleRestDay(day: Weekday) {
+    await app.toggleRestDay(day);
+    if (app.error === null) {
+      toast.show('Dinlenme günleri güncellendi.', 'success');
+    }
+  }
 
   async function saveWorkspace() {
     workspaceSuccess = null;
@@ -206,6 +285,179 @@
   <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">
       <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+        <Sparkles class="size-5" />
+      </span>
+      <div>
+        <h2 class="text-sm font-semibold">Bireysel Çalışma & Planlama</h2>
+        <p class="text-xs text-muted-foreground">
+          Arayüz yoğunluğu, öneri stratejisi, günlük çalışma kapasitesi ve dinlenme günleri.
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-4 space-y-5">
+      <!-- Sade Mod / Gelişmiş Mod -->
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium">Arayüz Modu</p>
+            <p class="text-xs text-muted-foreground">
+              Sade Mod, ağırlık puanlarını ve ek hiyerarşi kalabalığını gizleyerek odaklanmanı kolaylaştırır.
+            </p>
+          </div>
+          <div class="inline-flex shrink-0 rounded-xl bg-muted/70 p-1" role="group" aria-label="Arayüz Modu">
+            <button
+              type="button"
+              class="min-h-9 rounded-lg px-3 text-xs font-medium transition-colors {v3Prefs.simpleMode
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'}"
+              aria-pressed={v3Prefs.simpleMode}
+              onclick={() => v3Prefs.setSimpleMode(true)}
+            >
+              Sade Mod
+            </button>
+            <button
+              type="button"
+              class="min-h-9 rounded-lg px-3 text-xs font-medium transition-colors {!v3Prefs.simpleMode
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'}"
+              aria-pressed={!v3Prefs.simpleMode}
+              onclick={() => v3Prefs.setSimpleMode(false)}
+            >
+              Gelişmiş Mod
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Öneri Stratejisi -->
+      <div class="space-y-2">
+        <p class="text-sm font-medium">Öneri Stratejisi</p>
+        <div class="grid grid-cols-3 gap-2" role="group" aria-label="Öneri Stratejisi">
+          {#each STRATEGY_OPTIONS as option (option.value)}
+            {@const active = v3Prefs.recommendationStrategy === option.value}
+            <button
+              type="button"
+              class="min-h-10 rounded-xl border px-3 py-2 text-xs font-medium transition-colors sm:text-sm {active
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+              aria-pressed={active}
+              onclick={() => selectStrategy(option.value)}
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+        {#if activeStrategyHint}
+          <p class="text-xs text-muted-foreground">{activeStrategyHint}</p>
+        {/if}
+
+        {#if v3Prefs.recommendationStrategy === 'focus-category'}
+          <div class="pt-1 space-y-1.5">
+            <Label for="focus-category">Odaklanılacak Ders</Label>
+            {#if rootCategories.length === 0}
+              <p class="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                Henüz bir ders (kök kategori) eklenmemiş.
+              </p>
+            {:else}
+              <select
+                id="focus-category"
+                class={selectClass}
+                value={v3Prefs.focusCategoryId ?? ''}
+                onchange={(event) => {
+                  const value = (event.currentTarget as HTMLSelectElement).value;
+                  v3Prefs.setFocusCategoryId(value === '' ? null : value);
+                }}
+              >
+                <option value="">Ders seç…</option>
+                {#each rootCategories as category (category.id)}
+                  <option value={category.id}>
+                    {category.icon ? `${category.icon} ` : ''}{category.name}
+                  </option>
+                {/each}
+              </select>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Günlük Çalışma Kapasitesi -->
+      <div class="space-y-2.5 border-t pt-4">
+        <div>
+          <p class="text-sm font-medium">Günlük Çalışma Kapasitesi (dk)</p>
+          <p class="text-xs text-muted-foreground">
+            Günlük öneri listesi bu dakika bütçesine göre şekillenir.
+          </p>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <div class="space-y-1.5">
+            <Label for="capacity-weekday">Hafta İçi (dk)</Label>
+            <Input
+              id="capacity-weekday"
+              type="number"
+              min={15}
+              max={720}
+              step={15}
+              inputmode="numeric"
+              bind:value={dailyCapacityWeekday}
+              disabled={app.workspaceRole !== 'owner' || app.workspace === null}
+            />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="capacity-weekend">Hafta Sonu (dk)</Label>
+            <Input
+              id="capacity-weekend"
+              type="number"
+              min={15}
+              max={720}
+              step={15}
+              inputmode="numeric"
+              bind:value={dailyCapacityWeekend}
+              disabled={app.workspaceRole !== 'owner' || app.workspace === null}
+            />
+          </div>
+          <Button
+            type="button"
+            class="min-h-10"
+            onclick={saveDailyCapacity}
+            disabled={app.busy || app.workspace === null || app.workspaceRole !== 'owner'}
+          >
+            Kaydet
+          </Button>
+        </div>
+      </div>
+
+      <!-- Dinlenme Günleri -->
+      <div class="space-y-2.5 border-t pt-4">
+        <div>
+          <p class="text-sm font-medium">Dinlenme Günleri (Seriyi Korumak İçin)</p>
+          <p class="text-xs text-muted-foreground">
+            Seçili günlerde çalışmasan bile serin bozulmaz.
+          </p>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5" role="group" aria-label="Dinlenme Günleri">
+          {#each REST_DAY_OPTIONS as option (option.day)}
+            {@const active = restDays.includes(option.day)}
+            <button
+              type="button"
+              class="min-h-10 rounded-xl border text-xs font-medium transition-colors disabled:opacity-50 {active
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+              aria-pressed={active}
+              disabled={app.busy || app.workspace === null || app.workspaceRole !== 'owner'}
+              onclick={() => handleToggleRestDay(option.day)}
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface p-4 sm:p-5">
+    <div class="flex items-center gap-3">
+      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
         <Building2 class="size-5" />
       </span>
       <div>
@@ -278,18 +530,25 @@
     </div>
   </section>
 
-  <section class="surface p-4 sm:p-5">
-    <div class="flex items-center gap-3">
-      <span class="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-        <Users class="size-5" />
-      </span>
-      <div>
-        <h2 class="text-sm font-semibold">{t('members.title')}</h2>
-        <p class="text-xs text-muted-foreground">
-          {t('members.hint')}
-        </p>
+  <details open={app.members.length > 1} class="surface group p-4 sm:p-5">
+    <summary
+      class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden"
+    >
+      <div class="flex items-center gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Users class="size-5" />
+        </span>
+        <div>
+          <h2 class="text-sm font-semibold">Paylaşım & Koçluk (İsteğe Bağlı)</h2>
+          <p class="text-xs text-muted-foreground">
+            {t('members.hint')}
+          </p>
+        </div>
       </div>
-    </div>
+      <ChevronRight
+        class="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+      />
+    </summary>
 
     {#if memberSuccess}
       <p class="mt-3 rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary" role="status">
@@ -422,7 +681,7 @@
         {t('members.inviteOwnerOnly')}
       </p>
     {/if}
-  </section>
+  </details>
 
   <section class="surface p-4 sm:p-5">
     <div class="flex items-center gap-3">

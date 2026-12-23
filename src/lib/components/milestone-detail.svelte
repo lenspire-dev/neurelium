@@ -1,5 +1,7 @@
 <script lang="ts">
   import { t } from '#lib/i18n/index.svelte.js';
+  import { app } from '#lib/state/app.svelte.js';
+  import { toast } from '#lib/state/toast.svelte.js';
   import Modal from '#lib/components/ui/modal.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
@@ -72,6 +74,33 @@
           ? t('ms.sentenceBehind', { n: Math.abs(gap) })
           : t('ms.sentenceOn')
   );
+  let missingTaskCount = $derived(view.progress.missingTaskIds?.length ?? 0);
+  let isActiveMilestone = $derived(
+    !view.reached && (view.milestone.status ?? view.progress.derivedStatus ?? 'active') === 'active'
+  );
+  let canScheduleMissing = $derived(
+    canEdit && app.canEditPlan && isActiveMilestone && missingTaskCount > 0
+  );
+  let schedulingMissing = $state(false);
+
+  async function scheduleMissingTasksToWeek() {
+    if (!canScheduleMissing || schedulingMissing || busy || app.busy) return;
+    schedulingMissing = true;
+    try {
+      const added = await app.scheduleMilestoneMissingTasksToWeek(view.milestone.id, 5);
+      if (app.error !== null) {
+        toast.show(app.error, 'error');
+        return;
+      }
+      if (added > 0) {
+        toast.show(`${added} eksik görev bu haftaya eklendi.`, 'success');
+      } else {
+        toast.show('Bu hafta için eklenecek yeni eksik görev yok.', 'info');
+      }
+    } finally {
+      schedulingMissing = false;
+    }
+  }
 </script>
 
 <Modal
@@ -273,6 +302,18 @@
         {t('ms.leftSummary', { n: view.remainingTasks.length, weight: formatWeight(remainingWeight) })}
       </p>
     </div>
+    {#if canScheduleMissing}
+      <Button
+        type="button"
+        variant="outline"
+        class="mt-2 min-h-10 w-full"
+        disabled={busy || schedulingMissing || app.busy}
+        onclick={scheduleMissingTasksToWeek}
+      >
+        <CalendarPlus class="size-4" />
+        Eksik Görevleri Bu Haftaya Ekle
+      </Button>
+    {/if}
     {#if view.progress.totalTaskCount === 0}
       <p class="mt-2 text-sm text-muted-foreground">{t('ms.noScopeTasks')}</p>
     {:else if view.remainingTasks.length === 0}

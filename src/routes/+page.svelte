@@ -21,14 +21,29 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { endOfWeek, startOfWeek } from '#lib/domain/algorithms/week.js';
   import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
-  import { filterLowEnergyTasks, resolveEstimatedMinutes } from '#lib/domain/algorithms/capacity.js';
+  import {
+    dailyBudgetMinutes,
+    filterLowEnergyTasks,
+    isRestOrHoliday,
+    resolveEstimatedMinutes
+  } from '#lib/domain/algorithms/capacity.js';
   import { getStarterTemplates } from '#lib/presentation/starter-templates.js';
   import { DEFAULT_WEIGHT_GRADE } from '#lib/domain/models/weight.js';
   import { weekWeights } from '#lib/presentation/dashboard.js';
   import type { IsoDate } from '#lib/domain/models/common.js';
   import { formatPercent } from '#lib/presentation/format.js';
   import { taskDisplayName } from '#lib/presentation/task-display.js';
-  import { BatteryLow, LifeBuoy, NotebookPen, Plus, Search, Timer } from '@lucide/svelte';
+  import {
+    BatteryLow,
+    Calendar,
+    Clock,
+    LifeBuoy,
+    NotebookPen,
+    Plus,
+    RefreshCw,
+    Search,
+    Timer
+  } from '@lucide/svelte';
 
   let selectedDay = $state<IsoDate>(app.today);
   let prompt = $state<{ entryId: string; taskName: string } | null>(null);
@@ -121,6 +136,30 @@
       .filter((item) => item.entry.status !== 'done')
       .reduce((sum, item) => sum + resolveEstimatedMinutes(item.task), 0)
   );
+  let capacityConfig = $derived({
+    weekdayMinutes: app.workspace?.dailyCapacityWeekday ?? 120,
+    weekendMinutes: app.workspace?.dailyCapacityWeekend ?? 180,
+    ...(app.workspace?.restDays !== undefined ? { restWeekdays: app.workspace.restDays } : {}),
+    ...(app.workspace?.holidayDates !== undefined ? { holidayDates: app.workspace.holidayDates } : {})
+  });
+  let todayIsRestDay = $derived(isRestOrHoliday(app.today, capacityConfig));
+  let todayBudgetMinutes = $derived(dailyBudgetMinutes(app.today, capacityConfig));
+  let overloadedMinutes = $derived(Math.max(0, openTotalMinutes - todayBudgetMinutes));
+  let capacityOverloaded = $derived(
+    !todayIsRestDay && todayBudgetMinutes > 0 && openTotalMinutes > todayBudgetMinutes
+  );
+  let capacityPercent = $derived(
+    todayBudgetMinutes > 0 ? Math.min(100, Math.round((openTotalMinutes / todayBudgetMinutes) * 100)) : 100
+  );
+  let dueReviewTasks = $derived(app.dueReviewTasks);
+  let currentWeekEntryByTaskId = $derived(
+    new Map(app.weekEntries.map((entry) => [entry.taskId, entry]))
+  );
+  let futureDayItems = $derived(
+    selectedDay > app.today
+      ? pool.filter((item) => item.entry.plannedDate === selectedDay)
+      : []
+  );
   let dayLogs = $derived(app.logsOnDate(selectedDay));
   let daysMet = $derived(app.dayResults(1).filter((day) => day.outcome === 'met').length);
 
@@ -179,10 +218,15 @@
 
   async function handleTakeRestDay() {
     rescueOpen = false;
-    toast.show(
-      i18n.locale === 'en' ? 'Rest day noted. Recharge guilt-free!' : 'Bugün dinlenme günü olarak işaretlendi.',
-      'info'
-    );
+    const ok = await app.toggleTodayRestDay();
+    if (ok) {
+      toast.show(
+        i18n.locale === 'en'
+          ? 'Rest day updated. Recharge guilt-free!'
+          : 'Bugün dinlenme günü olarak güncellendi.',
+        'info'
+      );
+    }
   }
 
   async function handleQuickCapture(title: string) {
@@ -241,6 +285,30 @@
       </h1>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
+      <div
+        class="inline-flex h-8 items-center rounded-full border bg-card p-0.5 text-xs"
+        role="group"
+        aria-label={i18n.locale === 'en' ? 'Recommendation strategy' : 'Öneri stratejisi'}
+      >
+        <button
+          type="button"
+          class="h-7 rounded-full px-2.5 font-medium transition-colors {v3Prefs.recommendationStrategy === 'balanced'
+            ? 'bg-primary text-primary-foreground'
+            : 'text-muted-foreground hover:text-foreground'}"
+          onclick={() => v3Prefs.setRecommendationStrategy('balanced')}
+        >
+          {i18n.locale === 'en' ? 'Balanced' : 'Dengeli'}
+        </button>
+        <button
+          type="button"
+          class="h-7 rounded-full px-2.5 font-medium transition-colors {v3Prefs.recommendationStrategy === 'deadline'
+            ? 'bg-primary text-primary-foreground'
+            : 'text-muted-foreground hover:text-foreground'}"
+          onclick={() => v3Prefs.setRecommendationStrategy('deadline')}
+        >
+          {i18n.locale === 'en' ? 'Urgent Goal' : 'Acil Hedef'}
+        </button>
+      </div>
       <Button
         type="button"
         variant={v3Prefs.lowEnergyMode ? 'default' : 'outline'}
@@ -323,6 +391,56 @@
     </section>
   {/if}
 
+  {#if openTotalMinutes > 0}
+    <section
+      class="surface-sm space-y-2 px-3.5 py-2.5"
+      aria-label={i18n.locale === 'en' ? 'Daily capacity' : 'Günlük kapasite'}
+    >
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <span class="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <Clock class="size-3.5 text-primary" aria-hidden="true" />
+          {i18n.locale === 'en' ? 'Daily Capacity' : 'Günlük Kapasite'}
+        </span>
+        <span class="tabular-nums text-muted-foreground">
+          {#if todayIsRestDay}
+            <span class="font-medium text-amber-700 dark:text-amber-300">
+              {i18n.locale === 'en'
+                ? `Rest day · ${openTotalMinutes}m open`
+                : `Dinlenme günü · ${openTotalMinutes} dk açık`}
+            </span>
+          {:else}
+            <span class="font-semibold text-foreground">{openTotalMinutes}</span> / {todayBudgetMinutes}
+            {i18n.locale === 'en' ? 'm' : 'dk'}
+            {#if capacityOverloaded}
+              <span class="ml-1.5 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                +{overloadedMinutes} {i18n.locale === 'en' ? 'm over' : 'dk fazla'}
+              </span>
+            {:else}
+              <span class="ml-1.5 text-primary">
+                · {Math.max(0, todayBudgetMinutes - openTotalMinutes)} {i18n.locale === 'en' ? 'm left' : 'dk boş'}
+              </span>
+            {/if}
+          {/if}
+        </span>
+      </div>
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div
+          class="h-full rounded-full transition-all {capacityOverloaded || todayIsRestDay
+            ? 'bg-amber-500'
+            : 'bg-primary'}"
+          style="width: {capacityPercent}%"
+        ></div>
+      </div>
+      {#if capacityOverloaded}
+        <p class="text-[11px] text-amber-700 dark:text-amber-300">
+          {i18n.locale === 'en'
+            ? 'Remaining load exceeds your daily budget — you can lighten it with Rescue Plan.'
+            : 'Kalan yük günlük bütçeni aşıyor — istersen Planı Kurtar ile hafifletebilirsin.'}
+        </p>
+      {/if}
+    </section>
+  {/if}
+
   <MilestoneAlert />
   <WeekCloseCard />
 
@@ -357,6 +475,80 @@
   {/if}
 
   {#if selectedDay === app.today}
+    {#if dueReviewTasks.length > 0}
+      <section
+        class="surface space-y-2.5 p-3.5"
+        aria-labelledby="due-reviews-title"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="due-reviews-title" class="flex items-center gap-1.5 text-sm font-semibold">
+            <RefreshCw class="size-3.5 text-primary" aria-hidden="true" />
+            {i18n.locale === 'en'
+              ? 'Due for Review Today (Spaced Repetition)'
+              : 'Bugün Tekrar Zamanı (Aralıklı Tekrar)'}
+          </h2>
+          <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+            {dueReviewTasks.length}
+          </span>
+        </div>
+        <ul class="space-y-1.5">
+          {#each dueReviewTasks as task (task.id)}
+            {@const displayName = taskDisplayName(task, app.topicForTask(task))}
+            {@const weekEntry = currentWeekEntryByTaskId.get(task.id) ?? null}
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/70 px-3 py-2">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium">{displayName}</p>
+                {#if task.srIntervalDays != null && task.srIntervalDays > 0}
+                  <p class="text-[11px] text-muted-foreground">
+                    {i18n.locale === 'en'
+                      ? `${task.srIntervalDays}-day interval`
+                      : `${task.srIntervalDays} günlük tekrar aralığı`}
+                  </p>
+                {/if}
+              </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  class="h-8 rounded-full px-2.5 text-xs"
+                  onclick={() =>
+                    timer.openForTask({
+                      id: task.id,
+                      title: displayName,
+                      entryId: weekEntry?.id ?? null
+                    })}
+                >
+                  <Timer class="size-3.5" aria-hidden="true" />
+                  {i18n.locale === 'en' ? 'Focus' : 'Odaklan'}
+                </Button>
+                {#if weekEntry === null && app.canEditPlan}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    class="h-8 rounded-full px-2.5 text-xs"
+                    disabled={app.busy}
+                    onclick={async () => {
+                      const ok = await app.addTaskToCurrentWeek(task.id);
+                      if (ok) {
+                        toast.show(
+                          i18n.locale === 'en' ? 'Added to this week.' : 'Bu haftaya eklendi.',
+                          'success'
+                        );
+                      }
+                    }}
+                  >
+                    <Plus class="size-3.5" aria-hidden="true" />
+                    {i18n.locale === 'en' ? 'Add to Week' : 'Bu Haftaya Ekle'}
+                  </Button>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
     {#if alternativeItems.length > 0}
       <section aria-labelledby="alternatives-title">
         <h2 id="alternatives-title" class="mb-2 text-sm font-semibold text-muted-foreground">
@@ -393,6 +585,33 @@
         </ul>
       </section>
     {/if}
+  {:else if selectedDay > app.today}
+    <section class="surface p-4" aria-labelledby="future-day-title">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="future-day-title" class="flex items-center gap-2 font-semibold">
+          <Calendar class="size-4 text-primary" aria-hidden="true" />
+          {i18n.date(selectedDay, { weekday: 'long', day: 'numeric', month: 'long' })}
+        </h2>
+        {#if futureDayItems.length > 0}
+          <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary">
+            {futureDayItems.length}
+          </span>
+        {/if}
+      </div>
+      {#if futureDayItems.length === 0}
+        <p class="mt-2 text-sm text-muted-foreground">
+          {i18n.locale === 'en'
+            ? 'No tasks scheduled for this day yet. You can plan tasks for future days to balance your week.'
+            : 'Bu gün için henüz planlanmış görev yok. Görevleri ileri günlere planlayarak haftanı dengeleyebilirsin.'}
+        </p>
+      {:else}
+        <ul class="mt-3 space-y-2">
+          {#each futureDayItems as item (item.entry.id)}
+            <PoolTaskRow entry={item.entry} task={item.task} oncompleted={completed} />
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {:else}
     <section class="surface p-4" aria-labelledby="day-title">
       <h2 id="day-title" class="font-semibold">
@@ -436,7 +655,7 @@
 <RescuePlanSheet
   open={rescueOpen}
   overdueCount={overdueCount}
-  overloadedMinutes={Math.max(0, openTotalMinutes - (app.workspace?.dailyCapacityWeekday ?? 120))}
+  overloadedMinutes={overloadedMinutes}
   onClose={() => (rescueOpen = false)}
   onRedistribute={handleRescueRedistribute}
   onMicroGoal={handleRescueMicroGoal}
