@@ -40,7 +40,8 @@
       .join('')
   );
 
-  let showWorkspaceSwitcher = $derived(app.workspaces.length > 1);
+  let desktopWorkspaceOpen = $state(false);
+  let desktopWorkspaceMenuEl = $state<HTMLDivElement | null>(null);
   let activeTimerTask = $derived(
     timer.taskId ? (app.tasks.find((item) => item.id === timer.taskId) ?? null) : null
   );
@@ -74,13 +75,36 @@
     return () => window.removeEventListener('keydown', onKeydown);
   });
 
+  $effect(() => {
+    if (!desktopWorkspaceOpen || typeof window === 'undefined') return;
+    function onPointerDown(event: PointerEvent) {
+      if (desktopWorkspaceMenuEl && !desktopWorkspaceMenuEl.contains(event.target as Node)) {
+        desktopWorkspaceOpen = false;
+        addingWorkspace = false;
+        workspaceFormError = null;
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        desktopWorkspaceOpen = false;
+        addingWorkspace = false;
+        workspaceFormError = null;
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  });
+
   async function switchWorkspace(id: string) {
     ui.workspaceSheetOpen = false;
+    desktopWorkspaceOpen = false;
+    addingWorkspace = false;
+    workspaceFormError = null;
     if (id !== app.workspace?.id) await app.selectWorkspace(id);
-  }
-
-  async function switchFromSelect(event: Event) {
-    await switchWorkspace((event.currentTarget as HTMLSelectElement).value);
   }
 
   function cancelAddWorkspace() {
@@ -102,6 +126,7 @@
       workspaceFormError = null;
       addingWorkspace = false;
       ui.workspaceSheetOpen = false;
+      desktopWorkspaceOpen = false;
     } else {
       workspaceFormError = app.error;
       app.clearError();
@@ -155,33 +180,28 @@
     class="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/90 px-3 pb-2 backdrop-blur md:hidden"
     style="padding-top: calc(0.5rem + env(safe-area-inset-top))"
   >
-    {#if showWorkspaceSwitcher}
-      <button
-        type="button"
-        class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-left"
-        aria-label={t('shell.switchWorkspace')}
-        onclick={() => (ui.workspaceSheetOpen = true)}
+    <button
+      type="button"
+      class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-border/60 bg-card px-3 text-left transition-colors hover:bg-muted/60"
+      aria-label={t('shell.switchWorkspace')}
+      onclick={() => (ui.workspaceSheetOpen = true)}
+    >
+      <span
+        class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
+        aria-hidden="true">{(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}</span
       >
-        <span
-          class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
-          aria-hidden="true">{(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}</span
-        >
-        <span class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
-        {#if app.busy}
-          <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
-        {:else}
-          <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        {/if}
-      </button>
-    {:else}
-      <a href="/" class="flex h-10 min-w-0 flex-1 items-center gap-2">
-        <TurtleMascot class="size-8 shrink-0" />
-        <span class="truncate font-heading text-base font-bold">Neurelium</span>
-        {#if app.busy}
-          <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
-        {/if}
-      </a>
-    {/if}
+      <span class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
+      {#if app.workspaces.length > 1}
+        <span class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+          {app.workspaces.length}
+        </span>
+      {/if}
+      {#if app.busy}
+        <LoaderCircle class="ml-auto size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
+      {:else}
+        <ChevronDown class="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {/if}
+    </button>
     <StreakBadge />
     <a
       href="/settings"
@@ -215,25 +235,76 @@
       {/if}
     </div>
 
-    {#if showWorkspaceSwitcher}
-      <div class="mb-4 space-y-2">
-        <label class="text-xs font-medium text-sidebar-foreground/70" for="workspace-select">
-          {t('shell.workspace')}
-        </label>
-        <select
-          id="workspace-select"
-          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
-          value={app.workspace?.id ?? ''}
-          onchange={switchFromSelect}
-          disabled={app.busy}
+    <div class="relative mb-4" bind:this={desktopWorkspaceMenuEl}>
+      <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/60">
+        {t('shell.workspace')}
+      </p>
+      <button
+        type="button"
+        class="flex h-11 w-full items-center gap-2.5 rounded-xl border bg-card px-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-haspopup="listbox"
+        aria-expanded={desktopWorkspaceOpen}
+        aria-label={t('shell.switchWorkspace')}
+        disabled={app.busy}
+        onclick={() => (desktopWorkspaceOpen = !desktopWorkspaceOpen)}
+      >
+        <span
+          class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-xs font-bold text-primary-foreground"
+          aria-hidden="true"
         >
-          {#each app.workspaces as workspace (workspace.id)}
-            <option value={workspace.id}>{workspace.name}</option>
-          {/each}
-        </select>
-        {@render newWorkspace()}
-      </div>
-    {/if}
+          {(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
+          <span class="block truncate text-[11px] text-muted-foreground">
+            {app.workspaces.length} {t('shell.workspaces').toLowerCase()}
+          </span>
+        </span>
+        <ChevronDown
+          class="size-4 shrink-0 text-muted-foreground transition-transform {desktopWorkspaceOpen ? 'rotate-180' : ''}"
+          aria-hidden="true"
+        />
+      </button>
+
+      {#if desktopWorkspaceOpen}
+        <div
+          class="absolute left-0 right-0 top-[calc(100%+0.375rem)] z-40 rounded-2xl border bg-popover p-2 text-popover-foreground shadow-lg"
+          role="listbox"
+          aria-label={t('shell.workspaces')}
+        >
+          <div class="max-h-56 space-y-1 overflow-y-auto">
+            {#each app.workspaces as workspace (workspace.id)}
+              {@const isCurrent = workspace.id === app.workspace?.id}
+              <button
+                type="button"
+                role="option"
+                aria-selected={isCurrent}
+                class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm transition-colors {isCurrent
+                  ? 'bg-primary/10 font-semibold text-primary'
+                  : 'hover:bg-muted'}"
+                onclick={() => switchWorkspace(workspace.id)}
+              >
+                <span
+                  class="grid size-6 shrink-0 place-items-center rounded-lg text-[11px] font-semibold {isCurrent
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground'}"
+                  aria-hidden="true"
+                >
+                  {workspace.name.charAt(0).toUpperCase()}
+                </span>
+                <span class="min-w-0 flex-1 truncate">{workspace.name}</span>
+                {#if isCurrent}
+                  <Check class="size-4 shrink-0 text-primary" aria-label={t('shell.current')} />
+                {/if}
+              </button>
+            {/each}
+          </div>
+          <div class="mt-2 border-t pt-2">
+            {@render newWorkspace()}
+          </div>
+        </div>
+      {/if}
+    </div>
 
     {#if app.canEditPlan}
       <Button class="mb-3 h-10 w-full justify-start" onclick={() => (ui.quickAddOpen = true)}>
@@ -349,17 +420,22 @@
 >
   <div class="mt-4 space-y-1">
     {#each app.workspaces as workspace (workspace.id)}
+      {@const isCurrent = workspace.id === app.workspace?.id}
       <button
         type="button"
-        class="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted"
+        class="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors {isCurrent
+          ? 'bg-primary/10 font-semibold text-primary'
+          : 'hover:bg-muted'}"
         onclick={() => switchWorkspace(workspace.id)}
       >
         <span
-          class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          class="grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold {isCurrent
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-primary/10 text-primary'}"
           aria-hidden="true">{workspace.name.charAt(0).toUpperCase()}</span
         >
         <span class="min-w-0 flex-1 truncate font-medium">{workspace.name}</span>
-        {#if workspace.id === app.workspace?.id}
+        {#if isCurrent}
           <Check class="size-4 text-primary" aria-label={t('shell.current')} />
         {/if}
       </button>
