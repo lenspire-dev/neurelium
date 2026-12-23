@@ -20,12 +20,18 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://fra.cloud.appwrite.io wss://fra.cloud.appwrite.io; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://tauri.localhost https://tauri.localhost https://fra.cloud.appwrite.io wss://fra.cloud.appwrite.io; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "linux": {
+      "deb": {
+        "section": "education"
+      }
+    },
+    "shortDescription": "Weighted study planner with weekly pools, streaks, and focus timer",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

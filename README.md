@@ -83,14 +83,33 @@ APP_ALLOWED_ORIGINS=https://your-app.example,http://localhost:5173
 ## Scripts
 
 ```bash
-bun run dev       # development server
-bun run check     # Svelte/TypeScript checks
-bun test          # unit tests
-bun run build     # static production build
-bun run preview   # preview the build
-bun run db:setup  # idempotent Appwrite schema setup
-bun run tauri dev # Tauri desktop dev server
+bun run dev                 # development server
+bun run check               # Svelte/TypeScript checks
+bun test                    # unit tests
+bun run build               # static production build
+bun run preview             # preview the build
+bun run db:setup            # idempotent Appwrite schema setup
+bun run tauri:dev           # Tauri desktop dev server
+bun run tauri:build:linux   # build Linux .deb and .AppImage
+bun run tauri:android:init  # initialize Android project (src-tauri/gen/android)
+bun run tauri:android:dev   # run on connected Android device/emulator
+bun run tauri:android:build # build arm64 Android APK
 ```
+
+### Android (Tauri v2 Mobile)
+
+Set `ANDROID_HOME`, `NDK_HOME`, and a compatible `JAVA_HOME` (JDK 17 or 21), then initialize and build:
+
+```bash
+export ANDROID_HOME=/opt/android-sdk
+export NDK_HOME=/opt/android-sdk/ndk/<installed-version>
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+
+bun run tauri:android:init
+bun run tauri:android:build
+```
+
+The arm64 APK is written under `src-tauri/gen/android/app/build/outputs/apk/universal/` (or `arm64/`). `.github/workflows/android.yml` builds and attaches the APK to draft `v*` releases.
 
 ## Deploy
 
