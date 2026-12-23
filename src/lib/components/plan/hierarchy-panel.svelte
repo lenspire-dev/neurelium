@@ -2,28 +2,25 @@
   import { i18n, t } from '#lib/i18n/index.svelte.js';
   import { app } from '#lib/state/app.svelte.js';
   import { askConfirm } from '#lib/state/confirm.svelte.js';
+  import { timer } from '#lib/state/timer.svelte.js';
+  import { toast } from '#lib/state/toast.svelte.js';
+  import { v3Prefs } from '#lib/state/v3-preferences.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
-  import { Label } from '#lib/components/ui/label/index.js';
-  import Modal from '#lib/components/ui/modal.svelte';
-  import EmojiPicker from '#lib/components/emoji-picker.svelte';
-  import CategoryColorPicker from '#lib/components/category-color-picker.svelte';
-  import WeightBadge from '#lib/components/weight-badge.svelte';
-  import WeightPicker from '#lib/components/weight-picker.svelte';
-  import TaskStatusBadge from '#lib/components/task-status-badge.svelte';
+  import { Progress } from '#lib/components/ui/progress/index.js';
+  import ActionMenu, { type MenuAction } from '#lib/components/ui/action-menu.svelte';
   import TaskFilterBar from '#lib/components/task-filter-bar.svelte';
-  import {
-    CATEGORY_COLOR_META,
-    buildCategoryColorMap,
-    hashCategoryColor,
-    suggestCategoryColor
-  } from '#lib/presentation/category-color.js';
-  import { countCategoryImport, parseCategoryImport } from '#lib/presentation/json-import.js';
-  import { getStarterTemplates, type StarterTemplate } from '#lib/presentation/starter-templates.js';
-  import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
-  import { calculateCategoryStatus } from '#lib/domain/algorithms/category-status.js';
-  import { formatDate, formatPercent, formatTimestamp } from '#lib/presentation/format.js';
-  import { TASK_STATUS_META } from '#lib/presentation/task-status.js';
+  import WeightBadge from '#lib/components/weight-badge.svelte';
+  import CategoryTreeSidebar from './hierarchy/category-tree-sidebar.svelte';
+  import HierarchyTaskRow from './hierarchy/hierarchy-task-row.svelte';
+  import BulkActionBar from './hierarchy/bulk-action-bar.svelte';
+  import CategoryModal from './hierarchy/category-modal.svelte';
+  import TopicModal from './hierarchy/topic-modal.svelte';
+  import TaskModal from './hierarchy/task-modal.svelte';
+  import ImportModal from './hierarchy/import-modal.svelte';
+  import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
+  import { categorySummaryStats, topicSummaryStats } from '#lib/presentation/hierarchy-stats.js';
+  import { formatPercent } from '#lib/presentation/format.js';
   import {
     filterTasks,
     sortTasks,
@@ -33,39 +30,34 @@
     type TaskFilterWeight,
     type TaskSortKey
   } from '#lib/presentation/sorting.js';
+  import type { StarterTemplate } from '#lib/presentation/starter-templates.js';
   import { categoryDescendantIds, categoryPath } from '#lib/presentation/tree.js';
+  import { parseQuickTaskLines } from '#lib/domain/algorithms/quick-tasks.js';
   import {
     scheduleState,
     tasksToSchedule,
     type ScheduleState
   } from '#lib/domain/algorithms/week-selection.js';
   import { startOfWeek } from '#lib/domain/algorithms/week.js';
-  import ActionMenu, { type MenuAction } from '#lib/components/ui/action-menu.svelte';
-  import { Progress } from '#lib/components/ui/progress/index.js';
-  import type { CategoryColor } from '#lib/domain/models/category-color.js';
-import type { CategoryStatus } from '#lib/domain/models/category-status.js';
-  import { DEFAULT_WEIGHT_GRADE, normalizeWeightGrade, type WeightGrade } from '#lib/domain/models/weight.js';
-  import type { TaskStatus } from '#lib/domain/models/task-status.js';
-  import type { Category, StudyResource, Task, TaskStep, Topic } from '#lib/domain/models/hierarchy.js';
-  import { asCategoryId, asTopicId, type CategoryId } from '#lib/domain/models/identifiers.js';
+  import { DEFAULT_WEIGHT_GRADE } from '#lib/domain/models/weight.js';
+  import type { Category, Task, Topic } from '#lib/domain/models/hierarchy.js';
+  import { asCategoryId, asTaskId, type CategoryId, type TopicId } from '#lib/domain/models/identifiers.js';
   import {
     CalendarPlus,
     Check,
     ChevronLeft,
     ChevronRight,
+    Clock,
     FolderPlus,
-    ListTree,
     Pencil,
     Plus,
-    Search,
     Trash2,
-    Upload,
     X
   } from '@lucide/svelte';
 
   const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, i18n.tag);
 
-  let selectedId = $state<string | null>(null);
+  let selectedId = $state<CategoryId | null>(null);
   let mobileDetail = $state(false);
   let searching = $state(false);
   let toggledTopics = $state(new Set<string>());
@@ -73,37 +65,16 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let categoryDialogOpen = $state(false);
   let categoryEditing = $state<Category | null>(null);
   let categoryParentId = $state<CategoryId | null>(null);
-  let categoryName = $state('');
-  let categoryIcon = $state<string | null>(null);
-  let categoryWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
-  let categoryColor = $state<CategoryColor | null>(null);
-  let categoryStatus = $state<CategoryStatus | 'auto'>('auto');
-  let categoryFormError = $state<string | null>(null);
 
   let topicDialogOpen = $state(false);
   let topicEditing = $state<Topic | null>(null);
   let topicCategoryId = $state<CategoryId | ''>('');
-  let topicName = $state('');
-  let topicFormError = $state<string | null>(null);
 
   let taskDialogOpen = $state(false);
   let taskEditing = $state<Task | null>(null);
   let taskTopicId = $state<string>('');
-  let taskTitle = $state('');
-  let taskIcon = $state<string | null>(null);
-  let taskWeight = $state<WeightGrade>(DEFAULT_WEIGHT_GRADE);
-  let taskStatus = $state<TaskStatus>('todo');
-  let taskDoneDate = $state('');
-  let taskEstimatedMinutes = $state('');
-  let taskRecurrenceRule = $state('');
-  let taskSrEnabled = $state(false);
-  let taskSubtasks = $state<TaskStep[]>([]);
-  let newSubtaskTitle = $state('');
-  let taskStudyLinks = $state<StudyResource[]>([]);
-  let newLinkTitle = $state('');
-  let newLinkUrl = $state('');
-  let taskDetailsOpen = $state(false);
-  let taskFormError = $state<string | null>(null);
+
+  let importDialogOpen = $state(false);
 
   let taskSort = $state<TaskSortKey>('created');
   let taskSortDirection = $state<SortDirection>('desc');
@@ -111,45 +82,16 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   let taskFilterWeight = $state<TaskFilterWeight>('all');
   let taskQuery = $state('');
 
-  let importDialogOpen = $state(false);
-  let importJson = $state('');
-  let importError = $state<string | null>(null);
   let inlineTitles = $state<Record<string, string>>({});
   let inlineSavingTopicId = $state<string | null>(null);
   let applyingTemplateId = $state<string | null>(null);
-  let templates = $derived(getStarterTemplates(i18n.locale));
+  let creatingDefaultTopic = $state(false);
 
-  const IMPORT_TEMPLATE = JSON.stringify(
-    {
-      name: 'Mathematics',
-      icon: '📐',
-      weight: 3,
-      subcategories: [
-        {
-          name: 'Algebra',
-          icon: '🧮',
-          topics: [
-            {
-              name: 'Equations',
-              tasks: [{ title: 'Solve exercises', icon: '✏️', weight: 2 }]
-            }
-          ]
-        }
-      ]
-    },
-    null,
-    2
-  );
+  let selectedTaskIds = $state(new Set<string>());
+  let bulkBusy = $state(false);
+  let pendingDeleteTaskIds = $state(new Set<string>());
 
-  let importPreview = $derived.by(() => {
-    if (importJson.trim() === '') return null;
-    try {
-      return countCategoryImport(parseCategoryImport(importJson));
-    } catch {
-      return null;
-    }
-  });
-
+  let visibleTasks = $derived(app.tasks.filter((task) => !pendingDeleteTaskIds.has(task.id)));
   let categoryColors = $derived(buildCategoryColorMap(app.categories));
   let rootCategories = $derived(
     app.categories.filter((category) => category.parentId === null).sort(byName)
@@ -158,7 +100,6 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     app.categories.find((category) => category.id === selectedId) ?? rootCategories[0] ?? null
   );
   let path = $derived(categoryPath(selected?.id ?? null, app.categories));
-  let rootId = $derived(path[0]?.id ?? null);
   let childCategories = $derived(
     app.categories.filter((category) => category.parentId === selected?.id).sort(byName)
   );
@@ -168,12 +109,14 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
       'name'
     )
   );
-  let currentWeekTaskIds = $derived(
-    new Set(app.entriesWithTask().map((item) => item.task.id))
+  let simpleFlatTopic = $derived(v3Prefs.simpleMode && topics.length === 1);
+  let currentWeekEntriesByTaskId = $derived(
+    new Map(app.entriesWithTask().map((item) => [item.task.id, item.entry.id]))
   );
+  let currentWeekTaskIds = $derived(new Set(currentWeekEntriesByTaskId.keys()));
   let searchResults = $derived(
     sortTasks(
-      filterTasks(app.tasks, {
+      filterTasks(visibleTasks, {
         status: taskFilterStatus,
         weight: taskFilterWeight,
         query: taskQuery
@@ -183,18 +126,13 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     )
   );
 
-  function statusFor(categoryId: CategoryId) {
-    return calculateCategoryStatus({
-      categoryId,
-      categories: app.categories,
-      topics: app.topics,
-      tasks: app.tasks,
-      overrideMode: app.workspace?.categoryOverrideMode ?? 'any'
-    });
+  function colorMetaFor(categoryId: string) {
+    const key = categoryColors.get(asCategoryId(categoryId));
+    return key === undefined ? CATEGORY_COLOR_META.amber : CATEGORY_COLOR_META[key];
   }
 
-  function selectCategory(category: Category) {
-    selectedId = category.id;
+  function selectCategoryById(categoryId: string) {
+    selectedId = asCategoryId(categoryId);
     mobileDetail = true;
   }
 
@@ -212,7 +150,6 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     }
   }
 
-  /** A category with a single topic starts open; otherwise topics start folded. */
   function isTopicOpen(id: string): boolean {
     return toggledTopics.has(id) !== (topics.length === 1);
   }
@@ -222,6 +159,85 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     if (next.has(id)) next.delete(id);
     else next.add(id);
     toggledTopics = next;
+  }
+
+  function tasksForCategory(categoryId: CategoryId): Task[] {
+    const descendantIds = categoryDescendantIds(app.categories, categoryId);
+    const topicIds = new Set(
+      app.topics.filter((topic) => descendantIds.has(topic.categoryId)).map((topic) => topic.id)
+    );
+    return visibleTasks.filter((task) => topicIds.has(task.topicId));
+  }
+
+  function topicTasks(topicId: string): Task[] {
+    return sortTasks(
+      visibleTasks.filter((task) => task.topicId === topicId),
+      'created',
+      'desc'
+    );
+  }
+
+  function pathLabel(task: Task): string {
+    const topic = app.topicForTask(task);
+    if (topic === undefined) return '';
+    return [...categoryPath(topic.categoryId, app.categories).map((item) => item.name), topic.name].join(' / ');
+  }
+
+  function openCategoryCreate(parentId: CategoryId | null) {
+    categoryEditing = null;
+    categoryParentId = parentId;
+    categoryDialogOpen = true;
+  }
+
+  function openCategoryEdit(category: Category) {
+    categoryEditing = category;
+    categoryParentId = category.parentId;
+    categoryDialogOpen = true;
+  }
+
+  function openTopicCreate(categoryId: CategoryId) {
+    topicEditing = null;
+    topicCategoryId = categoryId;
+    topicDialogOpen = true;
+  }
+
+  function openTopicEdit(topic: Topic) {
+    topicEditing = topic;
+    topicCategoryId = topic.categoryId;
+    topicDialogOpen = true;
+  }
+
+  function openTaskCreate(topicId: TopicId) {
+    taskEditing = null;
+    taskTopicId = topicId;
+    taskDialogOpen = true;
+  }
+
+  function openTaskEdit(task: Task) {
+    taskEditing = task;
+    taskTopicId = task.topicId;
+    taskDialogOpen = true;
+  }
+
+  async function handleQuickAddTask(category: Category) {
+    if (creatingDefaultTopic || app.busy) return;
+    if (topics.length > 0) {
+      openTaskCreate(topics[0]!.id);
+      return;
+    }
+    creatingDefaultTopic = true;
+    try {
+      const defaultName = i18n.locale === 'tr' ? 'Genel' : 'General';
+      const created = await app.addTopic(category.id, defaultName);
+      if (!created) return;
+      const categoryTopics = app.topics.filter((topic) => topic.categoryId === category.id);
+      const newest = categoryTopics[categoryTopics.length - 1];
+      if (newest !== undefined) {
+        openTaskCreate(newest.id);
+      }
+    } finally {
+      creatingDefaultTopic = false;
+    }
   }
 
   function categoryActions(category: Category): MenuAction[] {
@@ -242,343 +258,6 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
         ? [{ label: t('common.delete'), icon: Trash2, destructive: true, onSelect: () => void deleteTopic(topic) }]
         : [])
     ];
-  }
-
-  function pathLabel(task: Task): string {
-    const topic = app.topicForTask(task);
-    if (topic === undefined) return '';
-    return [...categoryPath(topic.categoryId, app.categories).map((item) => item.name), topic.name].join(' / ');
-  }
-
-  async function deleteEditedTask() {
-    const task = taskEditing;
-    if (task === null) return;
-    const deleted = await deleteTask(task);
-    if (deleted) taskDialogOpen = false;
-  }
-
-  function openCategoryCreate(parentId: CategoryId | null) {
-    categoryEditing = null;
-    categoryParentId = parentId;
-    categoryName = '';
-    categoryIcon = null;
-    categoryWeight = DEFAULT_WEIGHT_GRADE;
-    categoryColor = parentId === null ? suggestCategoryColor(app.categories) : null;
-    categoryFormError = null;
-    categoryDialogOpen = true;
-  }
-
-  function openCategoryEdit(category: Category) {
-    categoryEditing = category;
-    categoryParentId = category.parentId;
-    categoryName = category.name;
-    categoryIcon = category.icon;
-    categoryWeight = normalizeWeightGrade(category.importanceWeight);
-    categoryColor = category.color;
-    categoryStatus = category.statusOverride ?? 'auto';
-    categoryFormError = null;
-    categoryDialogOpen = true;
-  }
-
-  function openTopicCreate(categoryId: CategoryId | '') {
-    topicEditing = null;
-    topicCategoryId = categoryId;
-    topicName = '';
-    topicFormError = null;
-    topicDialogOpen = true;
-  }
-
-  function openTopicEdit(topic: Topic) {
-    topicEditing = topic;
-    topicCategoryId = topic.categoryId;
-    topicName = topic.name;
-    topicFormError = null;
-    topicDialogOpen = true;
-  }
-
-  const MAX_TASK_SUBTASKS = 30;
-  const MAX_TASK_STUDY_LINKS = 10;
-
-  function makeInlineId(prefix: string): string {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return `${prefix}-${crypto.randomUUID()}`;
-    }
-    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  }
-
-  function addSubtask() {
-    const trimmed = newSubtaskTitle.trim();
-    if (trimmed === '' || taskSubtasks.length >= MAX_TASK_SUBTASKS) return;
-    taskSubtasks = [
-      ...taskSubtasks,
-      {
-        id: makeInlineId('step'),
-        title: trimmed,
-        done: false,
-        order: taskSubtasks.length
-      }
-    ];
-    newSubtaskTitle = '';
-    taskFormError = null;
-  }
-
-  function removeSubtask(id: string) {
-    taskSubtasks = taskSubtasks
-      .filter((step) => step.id !== id)
-      .map((step, index) => ({ ...step, order: index }));
-  }
-
-  function addStudyLink() {
-    const title = newLinkTitle.trim();
-    const url = newLinkUrl.trim();
-    if (title === '' || url === '' || taskStudyLinks.length >= MAX_TASK_STUDY_LINKS) return;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        taskFormError = 'Link geçerli bir https:// adresi olmalıdır.';
-        return;
-      }
-    } catch {
-      taskFormError = 'Link geçerli bir https:// adresi olmalıdır.';
-      return;
-    }
-    taskStudyLinks = [
-      ...taskStudyLinks,
-      {
-        id: makeInlineId('link'),
-        title,
-        url
-      }
-    ];
-    newLinkTitle = '';
-    newLinkUrl = '';
-    taskFormError = null;
-  }
-
-  function removeStudyLink(id: string) {
-    taskStudyLinks = taskStudyLinks.filter((link) => link.id !== id);
-  }
-
-  function openTaskCreate(topicId: string) {
-    taskEditing = null;
-    taskTopicId = topicId;
-    taskTitle = '';
-    taskIcon = null;
-    taskWeight = DEFAULT_WEIGHT_GRADE;
-    taskStatus = 'todo';
-    taskDoneDate = '';
-    taskEstimatedMinutes = '';
-    taskRecurrenceRule = '';
-    taskSrEnabled = false;
-    taskSubtasks = [];
-    newSubtaskTitle = '';
-    taskStudyLinks = [];
-    newLinkTitle = '';
-    newLinkUrl = '';
-    taskDetailsOpen = false;
-    taskFormError = null;
-    taskDialogOpen = true;
-  }
-
-  function openTaskEdit(task: Task) {
-    taskEditing = task;
-    taskTopicId = task.topicId;
-    taskTitle = task.title;
-    taskIcon = task.icon;
-    taskWeight = normalizeWeightGrade(task.taskWeight);
-    taskStatus = task.status;
-    taskDoneDate = task.doneDate ?? '';
-    taskEstimatedMinutes =
-      task.estimatedMinutes !== undefined && task.estimatedMinutes !== null
-        ? String(task.estimatedMinutes)
-        : '';
-    taskRecurrenceRule = task.recurrenceRule ?? '';
-    taskSrEnabled = task.srEnabled ?? false;
-    taskSubtasks = (task.subtasks ?? []).map((step, index) => ({
-      id: step.id,
-      title: step.title,
-      done: step.done,
-      order: index
-    }));
-    newSubtaskTitle = '';
-    taskStudyLinks = (task.studyLinks ?? []).map((link) => ({
-      id: link.id,
-      title: link.title,
-      url: link.url
-    }));
-    newLinkTitle = '';
-    newLinkUrl = '';
-    taskDetailsOpen =
-      taskEstimatedMinutes !== '' ||
-      taskRecurrenceRule !== '' ||
-      taskSrEnabled ||
-      taskSubtasks.length > 0 ||
-      taskStudyLinks.length > 0;
-    taskFormError = null;
-    taskDialogOpen = true;
-  }
-
-  async function saveCategory(event: SubmitEvent) {
-    event.preventDefault();
-    categoryFormError = null;
-    if (categoryName.trim() === '') {
-      categoryFormError = t('cat.nameRequired');
-      return;
-    }
-    if (categoryParentId === undefined) return;
-    if (categoryEditing !== null) {
-      await app.updateCategory(
-        categoryEditing.id,
-        categoryName.trim(),
-        categoryWeight,
-        categoryIcon,
-        categoryColor
-      );
-      const override = categoryStatus === 'auto' ? null : categoryStatus;
-      if (app.error === null && override !== (categoryEditing.statusOverride ?? null)) {
-        await app.setCategoryStatusOverride(categoryEditing.id, override);
-      }
-    } else {
-      await app.addCategory(
-        categoryParentId,
-        categoryName.trim(),
-        categoryWeight,
-        categoryIcon,
-        categoryColor
-      );
-    }
-    if (app.error === null) {
-      categoryDialogOpen = false;
-    } else {
-      categoryFormError = app.error;
-      app.clearError();
-    }
-  }
-
-  async function saveTopic(event: SubmitEvent) {
-    event.preventDefault();
-    topicFormError = null;
-    if (topicName.trim() === '') {
-      topicFormError = t('topic.nameRequired');
-      return;
-    }
-    if (topicCategoryId === '') return;
-    if (topicEditing !== null) {
-      await app.updateTopic(topicEditing.id, topicName.trim());
-    } else {
-      await app.addTopic(topicCategoryId, topicName.trim());
-    }
-    if (app.error === null) {
-      topicDialogOpen = false;
-    } else {
-      topicFormError = app.error;
-      app.clearError();
-    }
-  }
-
-  async function saveTask(event: SubmitEvent) {
-    event.preventDefault();
-    taskFormError = null;
-    if (taskTitle.trim() === '') {
-      taskFormError = t('task.titleRequired');
-      return;
-    }
-    if (taskTopicId === '') return;
-
-    const rawMinutes = String(taskEstimatedMinutes).trim();
-    let estimatedMinutes: number | null = null;
-    if (rawMinutes !== '') {
-      const parsed = Number(rawMinutes);
-      if (!Number.isInteger(parsed) || parsed < 5 || parsed > 480) {
-        taskFormError = 'Tahmini süre 5 ile 480 dakika arasında bir tam sayı olmalıdır.';
-        return;
-      }
-      estimatedMinutes = parsed;
-    }
-
-    const recurrenceRule = taskRecurrenceRule.trim() === '' ? null : taskRecurrenceRule.trim();
-    const subtasks: readonly TaskStep[] = taskSubtasks.map((step, index) => ({
-      id: step.id,
-      title: step.title,
-      done: step.done,
-      order: index
-    }));
-    const studyLinks: readonly StudyResource[] = taskStudyLinks.map((link) => ({
-      id: link.id,
-      title: link.title,
-      url: link.url
-    }));
-    const v3Options = {
-      estimatedMinutes,
-      recurrenceRule,
-      srEnabled: taskSrEnabled,
-      subtasks,
-      studyLinks
-    };
-
-    const doneDate = taskStatus === 'done' ? taskDoneDate || null : null;
-    if (taskEditing !== null) {
-      await app.updateTask(
-        taskEditing.id,
-        taskTitle.trim(),
-        taskWeight,
-        taskIcon,
-        taskStatus,
-        doneDate,
-        v3Options
-      );
-    } else {
-      await app.addTask(
-        asTopicId(taskTopicId),
-        taskTitle.trim(),
-        taskWeight,
-        taskIcon,
-        taskStatus,
-        doneDate,
-        v3Options
-      );
-    }
-    if (app.error === null) {
-      taskDialogOpen = false;
-    } else {
-      taskFormError = app.error;
-      app.clearError();
-    }
-  }
-
-  function openImport() {
-    importJson = '';
-    importError = null;
-    importDialogOpen = true;
-  }
-
-  async function readImportFile(event: Event) {
-    const file = (event.currentTarget as HTMLInputElement).files?.[0];
-    if (file === undefined) return;
-    importJson = await file.text();
-    importError = null;
-  }
-
-  function downloadImportTemplate() {
-    const url = URL.createObjectURL(new Blob([IMPORT_TEMPLATE], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'neurelium-import-template.json';
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function submitImport(event: SubmitEvent) {
-    event.preventDefault();
-    importError = null;
-    try {
-      const input = parseCategoryImport(importJson);
-      await app.importCategoryTree(input);
-      if (app.error === null) importDialogOpen = false;
-      else importError = app.error;
-    } catch (error) {
-      importError = error instanceof Error ? error.message : t('import.failed');
-    }
   }
 
   async function deleteCategory(category: Category) {
@@ -647,28 +326,139 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     }
   }
 
-  async function deleteTask(task: Task): Promise<boolean> {
+  function requestDeleteTask(task: Task) {
+    const nextPending = new Set(pendingDeleteTaskIds);
+    nextPending.add(task.id);
+    pendingDeleteTaskIds = nextPending;
+
+    if (selectedTaskIds.has(task.id)) {
+      const nextSelected = new Set(selectedTaskIds);
+      nextSelected.delete(task.id);
+      selectedTaskIds = nextSelected;
+    }
+
+    toast.showUndo({
+      message: `"${task.title}" silindi`,
+      durationMs: 5000,
+      kind: 'info',
+      onUndo: () => {
+        const restored = new Set(pendingDeleteTaskIds);
+        restored.delete(task.id);
+        pendingDeleteTaskIds = restored;
+      },
+      onCommit: async () => {
+        try {
+          await app.removeTask(task.id);
+        } finally {
+          const cleaned = new Set(pendingDeleteTaskIds);
+          cleaned.delete(task.id);
+          pendingDeleteTaskIds = cleaned;
+        }
+      }
+    });
+  }
+
+  async function toggleTaskDone(task: Task) {
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    const doneDate = nextStatus === 'done' ? app.today : null;
+    await app.setTaskStatus(task.id, nextStatus, doneDate);
+  }
+
+  async function addTaskToWeek(task: Task) {
+    const ok = await app.addTaskToCurrentWeek(task.id);
+    if (ok) toast.show(`"${task.title}" haftaya eklendi`, 'success');
+  }
+
+  async function addCategoryToWeek(category: Category) {
+    const ok = await app.addCategoryToCurrentWeek(category.id);
+    if (ok) toast.show(`"${category.name}" haftaya eklendi`, 'success');
+  }
+
+  function startFocusOnTask(task: Task) {
+    const entryId = currentWeekEntriesByTaskId.get(task.id);
+    timer.openForTask({
+      id: task.id,
+      title: task.title,
+      ...(entryId !== undefined ? { entryId } : {})
+    });
+  }
+
+  function toggleTaskSelection(taskId: string) {
+    const next = new Set(selectedTaskIds);
+    if (next.has(taskId)) next.delete(taskId);
+    else next.add(taskId);
+    selectedTaskIds = next;
+  }
+
+  function clearSelection() {
+    selectedTaskIds = new Set();
+  }
+
+  async function bulkAddToWeek(): Promise<void> {
+    if (bulkBusy || selectedTaskIds.size === 0) return;
+    const ids = [...selectedTaskIds].filter((id) => !currentWeekTaskIds.has(asTaskId(id)));
+    if (ids.length === 0) {
+      toast.show('Seçili görevler zaten bu haftada', 'info');
+      clearSelection();
+      return;
+    }
+    bulkBusy = true;
+    let added = 0;
+    try {
+      for (const id of ids) {
+        if (await app.addTaskToCurrentWeek(id)) added += 1;
+      }
+      if (added > 0) toast.show(`${added} görev haftaya eklendi`, 'success');
+      clearSelection();
+    } finally {
+      bulkBusy = false;
+    }
+  }
+
+  async function bulkMarkDone(): Promise<void> {
+    if (bulkBusy || selectedTaskIds.size === 0) return;
+    const targets = visibleTasks.filter((task) => selectedTaskIds.has(task.id) && task.status !== 'done');
+    if (targets.length === 0) {
+      clearSelection();
+      return;
+    }
+    bulkBusy = true;
+    let completed = 0;
+    try {
+      for (const task of targets) {
+        if (await app.setTaskStatus(task.id, 'done', app.today)) completed += 1;
+      }
+      if (completed > 0) toast.show(`${completed} görev tamamlandı`, 'success');
+      clearSelection();
+    } finally {
+      bulkBusy = false;
+    }
+  }
+
+  async function bulkDelete(): Promise<void> {
+    if (bulkBusy || selectedTaskIds.size === 0) return;
+    const ids = [...selectedTaskIds];
     const confirmed = await askConfirm({
-      title: t('del.taskTitle'),
-      description: t('del.taskBody', { name: task.title }),
+      title: `${ids.length} görevi sil?`,
+      description: 'Seçili görevler kalıcı olarak silinecek.',
       confirmLabel: t('common.delete'),
       destructive: true
     });
-    if (!confirmed) return false;
-    await app.removeTask(task.id);
-    return true;
+    if (!confirmed) return;
+    bulkBusy = true;
+    let removed = 0;
+    try {
+      for (const id of ids) {
+        if (await app.removeTask(id)) removed += 1;
+      }
+      if (removed > 0) toast.show(`${removed} görev silindi`, 'info');
+      clearSelection();
+    } finally {
+      bulkBusy = false;
+    }
   }
 
-  function colorMetaFor(categoryId: string) {
-    const key = categoryColors.get(asCategoryId(categoryId));
-    return key === undefined ? CATEGORY_COLOR_META.amber : CATEGORY_COLOR_META[key];
-  }
-
-  function topicTasks(topicId: string): Task[] {
-    return sortTasks(app.tasksForTopic(topicId), 'created', 'desc');
-  }
-
-  async function applyTemplate(template: StarterTemplate) {
+  async function applyTemplate(template: StarterTemplate): Promise<void> {
     if (applyingTemplateId !== null || app.busy) return;
     applyingTemplateId = template.id;
     try {
@@ -687,7 +477,12 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     const weight = draft?.weight ?? DEFAULT_WEIGHT_GRADE;
     inlineSavingTopicId = topic.id;
     try {
-      const createdId = await app.addTask(topic.id, title, weight);
+      const createdId =
+        draft?.estimatedMinutes !== undefined
+          ? await app.addTask(topic.id, title, weight, null, 'todo', null, {
+              estimatedMinutes: draft.estimatedMinutes
+            })
+          : await app.addTask(topic.id, title, weight);
       if (createdId !== null && app.error === null) {
         inlineTitles[topic.id] = '';
       }
@@ -697,37 +492,7 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
   }
 </script>
 
-
 <div class="space-y-4">
-  <header class="flex min-h-11 items-center justify-between gap-2">
-    <h2 class={searching ? 'text-xl font-bold tracking-tight' : 'sr-only'}>
-      {searching ? t('h.searchTitle') : t('h.title')}
-    </h2>
-    {#if !searching}<span aria-hidden="true"></span>{/if}
-    <div class="flex items-center">
-      {#if app.categories.length > 0}
-        <button
-          type="button"
-          class="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted"
-          aria-label={t(searching ? 'h.closeSearch' : 'filter.searchTasks')}
-          aria-pressed={searching}
-          onclick={toggleSearch}
-        >
-          {#if searching}<X class="size-5" />{:else}<Search class="size-5" />{/if}
-        </button>
-      {/if}
-      {#if app.canEditPlan && !searching}
-        <ActionMenu
-          label={t('h.listActions')}
-          actions={[
-            { label: t('h.addCategory'), icon: FolderPlus, onSelect: () => openCategoryCreate(null) },
-            { label: t('h.import'), icon: Upload, onSelect: openImport }
-          ]}
-        />
-      {/if}
-    </div>
-  </header>
-
   {#if app.canEditPlan && app.weekStart !== startOfWeek(app.today)}
     <div
       class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
@@ -748,94 +513,105 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
     </div>
   {/if}
 
-  {#if app.categories.length === 0}
+  {#if searching}
     <div class="space-y-4">
-      <div class="surface-dashed p-8 text-center">
-        <ListTree class="mx-auto size-8 text-muted-foreground" />
-        <h3 class="mt-3 text-base font-semibold">{t('h.noCategories')}</h3>
-        <p class="mt-1 text-sm text-muted-foreground">{t('h.noCategoriesHint')}</p>
-        {#if app.canEditPlan}
-          <Button class="mt-4" onclick={() => openCategoryCreate(null)}>
-            <Plus class="size-4" /> {t('h.addFirstCategory')}
-          </Button>
-        {/if}
-      </div>
+      <header class="flex min-h-11 items-center justify-between gap-2">
+        <h2 class="text-xl font-bold tracking-tight">{t('h.searchTitle')}</h2>
+        <button
+          type="button"
+          class="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+          aria-label={t('h.closeSearch')}
+          onclick={toggleSearch}
+        >
+          <X class="size-5" />
+        </button>
+      </header>
 
-      {#if app.canEditPlan}
-        <section class="space-y-3" aria-labelledby="templates-title">
-          <div class="text-center">
-            <h4 id="templates-title" class="text-sm font-semibold">{t('h.templatesTitle')}</h4>
-            <p class="text-xs text-muted-foreground">{t('h.templatesHint')}</p>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-3">
-            {#each templates as template (template.id)}
-              {@const meta = CATEGORY_COLOR_META[template.color]}
-              <button
-                type="button"
-                class="surface-sm flex flex-col items-start gap-2 p-4 text-left transition-colors hover:bg-muted/60 disabled:opacity-50"
-                disabled={app.busy || applyingTemplateId !== null}
-                onclick={() => applyTemplate(template)}
-              >
-                <div class="flex w-full items-center justify-between gap-2">
-                  <span class="flex items-center gap-2">
-                    <span class="size-2.5 shrink-0 rounded-full {meta.dotClass}" aria-hidden="true"></span>
-                    <span class="text-xl" aria-hidden="true">{template.icon}</span>
-                  </span>
-                  <span class="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                    {applyingTemplateId === template.id ? '…' : t('h.useTemplate')}
-                  </span>
-                </div>
-                <span class="font-heading text-sm font-bold leading-snug">{template.label}</span>
-                <span class="text-xs leading-snug text-muted-foreground">{template.description}</span>
-              </button>
-            {/each}
-          </div>
-        </section>
+      <TaskFilterBar
+        bind:sort={taskSort}
+        bind:direction={taskSortDirection}
+        bind:status={taskFilterStatus}
+        bind:weight={taskFilterWeight}
+        bind:query={taskQuery}
+        resultCount={searchResults.length}
+      />
+
+      {#if searchResults.length === 0}
+        <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">{t('h.noTaskMatch')}</p>
+      {:else}
+        <ul class="space-y-1.5">
+          {#each searchResults as task (task.id)}
+            {@const context = pathLabel(task)}
+            <li class="surface-sm px-2 py-1">
+              {#if context !== ''}
+                <p class="truncate px-2 pt-1 text-[11px] font-medium text-muted-foreground">{context}</p>
+              {/if}
+              <HierarchyTaskRow
+                {task}
+                inCurrentWeek={currentWeekTaskIds.has(task.id)}
+                selected={selectedTaskIds.has(task.id)}
+                canEdit={app.canEditPlan}
+                busy={app.busy || bulkBusy}
+                onToggleSelect={toggleTaskSelection}
+                onToggleDone={(target) => void toggleTaskDone(target)}
+                onAddToWeek={(target) => void addTaskToWeek(target)}
+                onStartFocus={startFocusOnTask}
+                onEdit={openTaskEdit}
+                onDelete={requestDeleteTask}
+              />
+            </li>
+          {/each}
+        </ul>
       {/if}
     </div>
-  {:else if searching}
-    <TaskFilterBar
-      bind:sort={taskSort}
-      bind:direction={taskSortDirection}
-      bind:status={taskFilterStatus}
-      bind:weight={taskFilterWeight}
-      bind:query={taskQuery}
-      resultCount={searchResults.length}
-    />
-    {#if searchResults.length === 0}
-      <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">{t('h.noTaskMatch')}</p>
-    {:else}
-      <ul class="space-y-2">
-        {#each searchResults as task (task.id)}
-          <li class="surface-sm px-3">
-            {@render taskRow(task, pathLabel(task))}
-          </li>
-        {/each}
-      </ul>
-    {/if}
+  {:else if app.categories.length === 0}
+    <div class="mx-auto max-w-xl">
+      <CategoryTreeSidebar
+        categories={app.categories}
+        topics={app.topics}
+        tasks={visibleTasks}
+        selectedId={null}
+        canEdit={app.canEditPlan}
+        busy={app.busy}
+        onSelect={selectCategoryById}
+        onNewCategory={openCategoryCreate}
+        onOpenImport={() => (importDialogOpen = true)}
+        onOpenSearch={toggleSearch}
+        onApplyTemplate={applyTemplate}
+        {applyingTemplateId}
+      />
+    </div>
   {:else}
     <div class="grid gap-4 lg:grid-cols-[20rem_1fr]">
       <section class={mobileDetail ? 'hidden lg:block' : ''} aria-label={t('h.tree')}>
-        <ul class="space-y-2">
-          {#each rootCategories as category (category.id)}
-            {@render categoryRow(category, rootId === category.id)}
-          {/each}
-        </ul>
-        {#if app.canEditPlan}
-          {@render addButton(t('h.addCategory'), () => openCategoryCreate(null))}
-        {/if}
+        <CategoryTreeSidebar
+          categories={app.categories}
+          topics={app.topics}
+          tasks={visibleTasks}
+          selectedId={selected?.id ?? null}
+          canEdit={app.canEditPlan}
+          busy={app.busy}
+          onSelect={selectCategoryById}
+          onNewCategory={openCategoryCreate}
+          onOpenImport={() => (importDialogOpen = true)}
+          onOpenSearch={toggleSearch}
+          onApplyTemplate={applyTemplate}
+          {applyingTemplateId}
+        />
       </section>
 
       <section class={mobileDetail ? 'min-w-0' : 'hidden min-w-0 lg:block'} aria-label={t('h.details')}>
         {#if selected}
-          {@const status = statusFor(selected.id)}
-          {@const offer = scheduleState(app.tasksInCategory(selected.id), currentWeekTaskIds)}
+          {@const stats = categorySummaryStats(selected.id, app.categories, app.topics, visibleTasks)}
+          {@const categoryTasks = tasksForCategory(selected.id)}
+          {@const offer = scheduleState(categoryTasks, currentWeekTaskIds)}
+          {@const unscheduledCount = tasksToSchedule(categoryTasks, currentWeekTaskIds).length}
           <div class="space-y-3">
-            <div class="surface p-3">
-              <div class="flex items-center gap-1">
+            <div class="surface space-y-3 p-4">
+              <div class="flex items-start gap-2">
                 <button
                   type="button"
-                  class="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted {selected.parentId === null ? 'lg:hidden' : ''}"
+                  class="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted {selected.parentId === null ? 'lg:hidden' : ''}"
                   aria-label={t(selected.parentId === null ? 'h.back' : 'h.backParent')}
                   onclick={goBack}
                 >
@@ -843,645 +619,333 @@ import type { CategoryStatus } from '#lib/domain/models/category-status.js';
                 </button>
                 <div class="min-w-0 flex-1">
                   {#if path.length > 1}
-                    <p class="truncate text-xs text-muted-foreground">
-                      {path.slice(0, -1).map((item) => item.name).join(' / ')}
-                    </p>
+                    <nav aria-label="Breadcrumb" class="mb-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                      {#each path.slice(0, -1) as ancestor, index (ancestor.id)}
+                        {#if index > 0}<span aria-hidden="true">/</span>{/if}
+                        <button
+                          type="button"
+                          class="truncate hover:text-foreground hover:underline"
+                          onclick={() => selectCategoryById(ancestor.id)}
+                        >
+                          {ancestor.name}
+                        </button>
+                      {/each}
+                    </nav>
                   {/if}
-                  <h3 class="flex items-center gap-2 font-heading text-lg font-bold leading-tight">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="size-3 shrink-0 rounded-full {colorMetaFor(selected.id).dotClass}" aria-hidden="true"></span>
-                    {#if selected.icon !== null}<span aria-hidden="true">{selected.icon}</span>{/if}
-                    <span class="min-w-0 break-words">{selected.name}</span>
-                  </h3>
+                    {#if selected.icon !== null}<span class="text-lg leading-none" aria-hidden="true">{selected.icon}</span>{/if}
+                    <h3 class="min-w-0 break-words font-heading text-lg font-bold leading-tight">{selected.name}</h3>
+                    <WeightBadge value={selected.importanceWeight} />
+                  </div>
                 </div>
                 {#if app.canEditPlan}
                   <ActionMenu label={t('h.categoryActions', { name: selected.name })} actions={categoryActions(selected)} />
                 {/if}
               </div>
 
-              <div class="mt-2 flex flex-wrap items-center gap-2 px-1">
-                <WeightBadge value={selected.importanceWeight} />
-                <TaskStatusBadge status={status.status} />
-                <span class="text-xs text-muted-foreground">
-                  {t('h.progress', { percent: formatPercent(status.completionPercentage), done: status.completedTasks, total: status.totalTasks })}
-                </span>
-                {#if status.overridden}
-                  <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{t('h.manual')}</span>
-                {/if}
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span>{stats.doneTasks}/{stats.totalTasks} tamamlandı ({formatPercent(stats.progressPercent)})</span>
+                  {#if stats.remainingMinutes > 0}
+                    <span class="inline-flex items-center gap-1">
+                      <Clock class="size-3.5" aria-hidden="true" />
+                      ~{stats.remainingMinutes} dk kaldı
+                    </span>
+                  {/if}
+                </div>
+                <Progress
+                  value={stats.progressPercent}
+                  ariaLabel={t('progress.category', {
+                    name: selected.name,
+                    percent: formatPercent(stats.progressPercent)
+                  })}
+                />
               </div>
-              <Progress
-                value={status.completionPercentage}
-                ariaLabel={t('progress.category', {
-                  name: selected.name,
-                  percent: formatPercent(status.completionPercentage)
-                })}
-                class="mt-2"
-              />
 
-              {#if app.canEditPlan && offer === 'add'}
-                <Button class="mt-3 h-11 w-full" disabled={app.busy} onclick={() => app.addCategoryToCurrentWeek(selected!.id)}>
-                  <CalendarPlus class="size-4" /> {t('h.addAllToWeek', { n: tasksToSchedule(app.tasksInCategory(selected.id), currentWeekTaskIds).length })}
-                </Button>
-              {:else if offer === 'scheduled'}
-                <p class="mt-3 flex items-center gap-1.5 px-1 text-sm font-medium text-primary">
-                  <Check class="size-4" /> {t('h.allInWeek')}
-                </p>
+              {#if app.canEditPlan}
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <Button
+                    size="sm"
+                    class="min-h-9"
+                    disabled={app.busy || creatingDefaultTopic}
+                    onclick={() => void handleQuickAddTask(selected!)}
+                  >
+                    <Plus class="size-4" /> Görev
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="min-h-9"
+                    disabled={app.busy}
+                    onclick={() => openTopicCreate(selected!.id)}
+                  >
+                    <Plus class="size-4" /> Konu
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="min-h-9"
+                    disabled={app.busy}
+                    onclick={() => openCategoryCreate(selected!.id)}
+                  >
+                    <FolderPlus class="size-4" /> Alt Ders
+                  </Button>
+                  {#if offer === 'add'}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      class="min-h-9"
+                      disabled={app.busy}
+                      onclick={() => void addCategoryToWeek(selected!)}
+                    >
+                      <CalendarPlus class="size-4" /> Haftaya Ekle ({unscheduledCount})
+                    </Button>
+                  {:else if offer === 'scheduled'}
+                    <span class="inline-flex min-h-9 items-center gap-1 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary">
+                      <Check class="size-3.5" /> {t('h.allInWeek')}
+                    </span>
+                  {/if}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="ml-auto min-h-9 text-muted-foreground"
+                    disabled={app.busy}
+                    onclick={() => openCategoryEdit(selected!)}
+                  >
+                    <Pencil class="size-3.5" /> Düzenle
+                  </Button>
+                </div>
               {/if}
             </div>
 
             {#if childCategories.length > 0}
-              <ul class="space-y-2" aria-label={t('h.subcategories')}>
+              <ul class="grid gap-2 sm:grid-cols-2" aria-label={t('h.subcategories')}>
                 {#each childCategories as child (child.id)}
-                  {@render categoryRow(child, false)}
+                  {@const childStats = categorySummaryStats(child.id, app.categories, app.topics, visibleTasks)}
+                  <li class="surface-sm">
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-2.5 p-3 text-left transition-colors hover:bg-muted/50"
+                      onclick={() => selectCategoryById(child.id)}
+                    >
+                      <span class="size-2.5 shrink-0 rounded-full {colorMetaFor(child.id).dotClass}" aria-hidden="true"></span>
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-bold leading-snug">
+                          {#if child.icon !== null}<span aria-hidden="true">{child.icon} </span>{/if}{child.name}
+                        </p>
+                        <p class="text-xs text-muted-foreground tabular-nums">
+                          {childStats.doneTasks}/{childStats.totalTasks}
+                          {#if childStats.remainingMinutes > 0} · ~{childStats.remainingMinutes} dk{/if}
+                        </p>
+                      </div>
+                      <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                  </li>
                 {/each}
               </ul>
             {/if}
 
-            {#each topics as topic (topic.id)}
+            {#if simpleFlatTopic}
+              {@const topic = topics[0]!}
               {@const tasks = topicTasks(topic.id)}
-              {@const open = isTopicOpen(topic.id)}
-              {@const topicOffer = scheduleState(tasks, currentWeekTaskIds)}
-              <div class="surface-sm px-2 py-1">
-                <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left"
-                    aria-expanded={open}
-                    onclick={() => toggleTopic(topic.id)}
-                  >
-                    <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
-                    <span class="min-w-0 flex-1">
-                      <span class="block break-words text-sm font-bold leading-snug">{topic.name}</span>
-                      <span class="block text-xs text-muted-foreground">
-                        {t('h.doneOf', { done: tasks.filter((task) => task.status === 'done').length, total: tasks.length })}
-                      </span>
-                    </span>
-                  </button>
-                  {@render weekControl(topicOffer, t('h.addNamedAllToWeek', { name: topic.name }), () => app.addTopicToCurrentWeek(topic.id))}
-                  {#if app.canEditPlan}
+              <div class="surface-sm space-y-2 p-2.5">
+                {#if app.canEditPlan}
+                  <div class="flex items-center gap-1">
+                    <div class="min-w-0 flex-1">
+                      {@render inlineAddForm(topic)}
+                    </div>
                     <ActionMenu label={t('h.topicActions', { name: topic.name })} actions={topicActions(topic)} />
-                  {/if}
-                </div>
-                {#if open}
-                  {#if tasks.length === 0}
-                    <p class="px-6 pb-2 text-xs text-muted-foreground">{t('h.noTasks')}</p>
-                  {:else}
-                    <ul class="divide-y border-t pl-6">
-                      {#each tasks as task (task.id)}
-                        <li>{@render taskRow(task, null)}</li>
-                      {/each}
-                    </ul>
-                  {/if}
-                  {#if app.canEditPlan}
-                    <form
-                      class="flex items-center gap-1.5 border-t py-1.5 pl-6 pr-1"
-                      onsubmit={(event) => submitInlineTask(topic, event)}
-                    >
-                      <Input
-                        value={inlineTitles[topic.id] ?? ''}
-                        oninput={(event) => (inlineTitles[topic.id] = event.currentTarget.value)}
-                        placeholder={t('h.inlineAddPlaceholder')}
-                        aria-label={t('h.inlineAddLabel', { topic: topic.name })}
-                        class="h-10 flex-1 text-sm"
-                        maxlength={120}
-                        disabled={app.busy || inlineSavingTopicId === topic.id}
-                      />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="icon"
-                        class="size-10 shrink-0 text-primary"
-                        aria-label={t('h.inlineAddLabel', { topic: topic.name })}
-                        disabled={app.busy || inlineSavingTopicId === topic.id || (inlineTitles[topic.id] ?? '').trim() === ''}
-                      >
-                        <Plus class="size-4" />
-                      </Button>
-                    </form>
-                  {/if}
+                  </div>
+                {/if}
+                {#if tasks.length === 0}
+                  <p class="px-2 py-4 text-center text-xs text-muted-foreground">{t('h.noTasks')}</p>
+                {:else}
+                  <ul class="divide-y">
+                    {#each tasks as task (task.id)}
+                      <li>
+                        <HierarchyTaskRow
+                          {task}
+                          inCurrentWeek={currentWeekTaskIds.has(task.id)}
+                          selected={selectedTaskIds.has(task.id)}
+                          canEdit={app.canEditPlan}
+                          busy={app.busy || bulkBusy}
+                          onToggleSelect={toggleTaskSelection}
+                          onToggleDone={(target) => void toggleTaskDone(target)}
+                          onAddToWeek={(target) => void addTaskToWeek(target)}
+                          onStartFocus={startFocusOnTask}
+                          onEdit={openTaskEdit}
+                          onDelete={requestDeleteTask}
+                        />
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
               </div>
-            {/each}
+            {:else}
+              {#each topics as topic (topic.id)}
+                {@const tasks = topicTasks(topic.id)}
+                {@const tStats = topicSummaryStats(topic.id, visibleTasks)}
+                {@const open = isTopicOpen(topic.id)}
+                {@const topicOffer = scheduleState(tasks, currentWeekTaskIds)}
+                <div class="surface-sm px-2.5 py-1.5">
+                  <div class="flex items-center gap-1">
+                    <button
+                      type="button"
+                      class="flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left"
+                      aria-expanded={open}
+                      onclick={() => toggleTopic(topic.id)}
+                    >
+                      <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="break-words text-sm font-bold leading-snug">{topic.name}</span>
+                          <span class="text-xs text-muted-foreground tabular-nums">
+                            {tStats.doneTasks}/{tStats.totalTasks}
+                            {#if tStats.remainingMinutes > 0} · ~{tStats.remainingMinutes} dk{/if}
+                          </span>
+                        </div>
+                        <Progress value={tStats.progressPercent} ariaLabel={topic.name} class="mt-1 h-1" />
+                      </div>
+                    </button>
+                    {@render weekControl(topicOffer, t('h.addNamedAllToWeek', { name: topic.name }), () => void app.addTopicToCurrentWeek(topic.id))}
+                    {#if app.canEditPlan}
+                      <ActionMenu label={t('h.topicActions', { name: topic.name })} actions={topicActions(topic)} />
+                    {/if}
+                  </div>
+                  {#if open}
+                    <div class="mt-1 space-y-1.5 border-t pt-2 pl-4">
+                      {#if app.canEditPlan}
+                        {@render inlineAddForm(topic)}
+                      {/if}
+                      {#if tasks.length === 0}
+                        <p class="px-2 py-2 text-xs text-muted-foreground">{t('h.noTasks')}</p>
+                      {:else}
+                        <ul class="divide-y">
+                          {#each tasks as task (task.id)}
+                            <li>
+                              <HierarchyTaskRow
+                                {task}
+                                inCurrentWeek={currentWeekTaskIds.has(task.id)}
+                                selected={selectedTaskIds.has(task.id)}
+                                canEdit={app.canEditPlan}
+                                busy={app.busy || bulkBusy}
+                                onToggleSelect={toggleTaskSelection}
+                                onToggleDone={(target) => void toggleTaskDone(target)}
+                                onAddToWeek={(target) => void addTaskToWeek(target)}
+                                onStartFocus={startFocusOnTask}
+                                onEdit={openTaskEdit}
+                                onDelete={requestDeleteTask}
+                              />
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            {/if}
 
             {#if topics.length === 0 && childCategories.length === 0}
-              <p class="surface-dashed p-6 text-center text-sm text-muted-foreground">{t('h.noTopics')}</p>
-            {/if}
-            {#if app.canEditPlan}
-              {@render addButton(t('h.addTopic'), () => openTopicCreate(selected!.id))}
+              <div class="surface-dashed space-y-2 p-6 text-center">
+                <p class="text-sm text-muted-foreground">{t('h.noTopics')}</p>
+                {#if app.canEditPlan}
+                  <Button size="sm" disabled={app.busy || creatingDefaultTopic} onclick={() => void handleQuickAddTask(selected!)}>
+                    <Plus class="size-4" /> İlk Görevi Ekle
+                  </Button>
+                {/if}
+              </div>
             {/if}
           </div>
         {/if}
       </section>
     </div>
   {/if}
+
+  <BulkActionBar
+    selectedCount={selectedTaskIds.size}
+    busy={app.busy || bulkBusy}
+    onAddToWeek={bulkAddToWeek}
+    onMarkDone={bulkMarkDone}
+    onDelete={bulkDelete}
+    onClear={clearSelection}
+  />
 </div>
 
-{#snippet categoryRow(category: Category, current: boolean)}
-  {@const status = statusFor(category.id)}
-  {@const offer = scheduleState(app.tasksInCategory(category.id), currentWeekTaskIds)}
-  <li class="surface-sm flex items-center gap-1 pr-1 {current ? 'lg:bg-muted' : ''}">
-    <button
-      type="button"
-      class="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
-      aria-current={current ? 'true' : undefined}
-      onclick={() => selectCategory(category)}
+{#snippet inlineAddForm(topic: Topic)}
+  <form class="flex items-center gap-1.5" onsubmit={(event) => void submitInlineTask(topic, event)}>
+    <Input
+      value={inlineTitles[topic.id] ?? ''}
+      oninput={(event) => (inlineTitles[topic.id] = event.currentTarget.value)}
+      placeholder="Hızlı görev ekle... (örn. Türev soruları #4 ~30m)"
+      aria-label={t('h.inlineAddLabel', { topic: topic.name })}
+      class="h-10 flex-1 text-sm"
+      maxlength={120}
+      disabled={app.busy || inlineSavingTopicId === topic.id}
+    />
+    <Button
+      type="submit"
+      variant="ghost"
+      size="icon"
+      class="size-10 shrink-0 text-primary"
+      aria-label={t('h.inlineAddLabel', { topic: topic.name })}
+      disabled={app.busy || inlineSavingTopicId === topic.id || (inlineTitles[topic.id] ?? '').trim() === ''}
     >
-      <span class="size-3 shrink-0 rounded-full {colorMetaFor(category.id).dotClass}" aria-hidden="true"></span>
-      <span class="min-w-0 flex-1">
-        <span class="block break-words text-[15px] font-bold leading-snug">
-          {#if category.icon !== null}<span aria-hidden="true">{category.icon}</span>{/if}
-          {category.name}
-        </span>
-        <span class="block text-xs text-muted-foreground">
-          {t('h.doneOf', { done: status.completedTasks, total: status.totalTasks })}
-        </span>
-        <Progress
-          value={status.completionPercentage}
-          ariaLabel={t('progress.category', {
-            name: category.name,
-            percent: formatPercent(status.completionPercentage)
-          })}
-          class="mt-1.5"
-        />
-      </span>
-    </button>
-    <span class="flex w-16 shrink-0 justify-end">
-      {@render weekControl(offer, t('h.addNamedAllToWeek', { name: category.name }), () => app.addCategoryToCurrentWeek(category.id))}
-    </span>
-    <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-  </li>
+      <Plus class="size-4" />
+    </Button>
+  </form>
 {/snippet}
 
 {#snippet weekControl(offer: ScheduleState, label: string, add: () => void)}
   {#if offer === 'add' && app.canEditPlan}
     <button
       type="button"
-      class="grid size-11 shrink-0 place-items-center rounded-full text-primary hover:bg-muted disabled:opacity-40"
+      class="grid size-10 shrink-0 place-items-center rounded-full text-primary hover:bg-muted disabled:opacity-40"
       aria-label={label}
       title={label}
       disabled={app.busy}
       onclick={add}
     >
-      <CalendarPlus class="size-5" />
+      <CalendarPlus class="size-4" />
     </button>
   {:else if offer === 'scheduled'}
-    <span class="shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">{t('h.inWeek')}</span>
+    <span class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">{t('h.inWeek')}</span>
   {/if}
 {/snippet}
 
-{#snippet taskText(task: Task, context: string | null)}
-  <span class="line-clamp-2 break-words text-sm leading-snug {task.status === 'done' ? 'text-muted-foreground line-through' : ''}">
-    {#if task.icon !== null}<span aria-hidden="true">{task.icon}</span>{/if}
-    {task.title}
-  </span>
-  {#if context !== null}
-    <span class="block truncate text-xs text-muted-foreground">{context}</span>
-  {/if}
-  <span class="mt-1 flex flex-wrap items-center gap-1.5">
-    <WeightBadge value={task.taskWeight} />
-    {#if task.status !== 'todo'}<TaskStatusBadge status={task.status} />{/if}
-  </span>
-{/snippet}
-
-{#snippet taskRow(task: Task, context: string | null)}
-  <div class="flex items-center gap-1">
-    {#if app.canEditPlan}
-      <button
-        type="button"
-        class="block min-h-12 min-w-0 flex-1 py-2 text-left"
-        aria-label={t('h.editTaskNamed', { name: task.title })}
-        onclick={() => openTaskEdit(task)}
-      >
-        {@render taskText(task, context)}
-      </button>
-    {:else}
-      <div class="min-h-12 min-w-0 flex-1 py-2">{@render taskText(task, context)}</div>
-    {/if}
-    {@render weekControl(
-      currentWeekTaskIds.has(task.id) ? 'scheduled' : 'add',
-      t('ms.addNamedToWeek', { name: task.title }),
-      () => app.addTaskToCurrentWeek(task.id)
-    )}
-  </div>
-{/snippet}
-
-{#snippet addButton(label: string, onclick: () => void)}
-  <button
-    type="button"
-    class="surface-dashed mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 text-sm font-bold text-muted-foreground hover:text-foreground"
-    {onclick}
-  >
-    <Plus class="size-4" /> {label}
-  </button>
-{/snippet}
-
-<Modal
-  bind:open={importDialogOpen}
-  title={t('import.title')}
-  description={t('import.description')}
->
-  <form class="space-y-4" onsubmit={submitImport}>
-    <div class="space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <Label for="import-file">{t('import.file')}</Label>
-        <Button type="button" size="sm" variant="ghost" onclick={downloadImportTemplate}>
-          {t('import.template')}
-        </Button>
-      </div>
-      <Input
-        id="import-file"
-        type="file"
-        accept=".json,application/json"
-        onchange={readImportFile}
-      />
-    </div>
-    <div class="space-y-2">
-      <Label for="import-json">{t('import.paste')}</Label>
-      <textarea
-        id="import-json"
-        bind:value={importJson}
-        rows="12"
-        spellcheck="false"
-        class="w-full resize-y rounded-xl border bg-card px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        placeholder={`{
-  "name": "Mathematics",
-  "icon": "📐",
-  "weight": 3,
-  "subcategories": [
-    {
-      "name": "Algebra",
-      "icon": "🧮",
-      "topics": [
-        {
-          "name": "Equations",
-          "tasks": [{ "title": "Solve exercises", "icon": "✏️", "weight": 2 }]
-        }
-      ]
-    }
-  ]
-}`}
-      ></textarea>
-      <p class="text-xs text-muted-foreground">
-        {t('import.hint')}
-      </p>
-      {#if importPreview !== null}
-        <p class="text-xs font-medium">
-          {t(importPreview.categories === 1 ? 'h.categoryCountOne' : 'h.categoryCountMany', { n: importPreview.categories })} ·
-          {t(importPreview.topics === 1 ? 'h.topicCountOne' : 'h.topicCountMany', { n: importPreview.topics })} ·
-          {t(importPreview.tasks === 1 ? 'h.taskCountOne' : 'h.taskCountMany', { n: importPreview.tasks })}
-        </p>
-      {/if}
-    </div>
-    {#if importError !== null}
-      <p class="text-sm text-destructive" role="alert">{importError}</p>
-    {/if}
-    <div class="flex justify-end gap-2">
-      <Button type="button" variant="outline" onclick={() => (importDialogOpen = false)}>
-        {t('common.cancel')}
-      </Button>
-      <Button type="submit" disabled={app.busy || importJson.trim() === ''}>
-        {t(app.busy ? 'import.importing' : 'import.submit')}
-      </Button>
-    </div>
-  </form>
-</Modal>
-
-<Modal
-  bind:open={categoryDialogOpen}
-  title={t(categoryEditing ? 'cat.edit' : categoryParentId ? 'cat.addSub' : 'cat.add')}
-  description={categoryEditing
-    ? t('cat.editHint')
-    : categoryParentId
-      ? t('cat.addSubHint')
-      : t('cat.addHint')}
-  onOpenChange={(open) => {
-    if (!open) categoryFormError = null;
+<CategoryModal
+  open={categoryDialogOpen}
+  editing={categoryEditing}
+  parentId={categoryParentId}
+  onClose={() => (categoryDialogOpen = false)}
+  onDelete={async (category) => {
+    categoryDialogOpen = false;
+    await deleteCategory(category);
   }}
->
-  <form class="space-y-4" onsubmit={saveCategory} novalidate>
-    <div class="space-y-2">
-      <Label for="category-name">{t('field.name')}</Label>
-      <Input
-        id="category-name"
-        bind:value={categoryName}
-        placeholder={t('cat.namePlaceholder')}
-        required
-        autofocus
-        oninput={() => (categoryFormError = null)}
-      />
-    </div>
-    <EmojiPicker bind:value={categoryIcon} label={t('cat.icon')} />
-    <CategoryColorPicker
-      bind:value={categoryColor}
-      hasParent={categoryParentId !== null}
-      parentColor={categoryParentId === null
-        ? null
-        : (categoryColors.get(categoryParentId) ?? null)}
-      autoColor={categoryParentId === null && categoryEditing !== null
-        ? hashCategoryColor(categoryEditing.id)
-        : null}
-    />
-    <WeightPicker bind:value={categoryWeight} label={t('cat.importance')} />
-    {#if categoryEditing !== null}
-      <div class="space-y-2">
-        <Label for="category-status">{t('common.status')}</Label>
-        <select
-          id="category-status"
-          class="select-field"
-          bind:value={categoryStatus}
-        >
-          <option value="auto">{t('h.automatic')}</option>
-          {#each TASK_STATUS_META.filter((meta) => meta.value !== 'skipped') as meta (meta.value)}
-            <option value={meta.value}>{t(meta.labelKey)}</option>
-          {/each}
-        </select>
-      </div>
-      <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(categoryEditing.createdAt) })}</p>
-    {/if}
-    {#if categoryFormError}
-      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-        {categoryFormError}
-      </p>
-    {/if}
-    <div class="flex justify-end gap-2">
-      <Button type="button" variant="outline" onclick={() => (categoryDialogOpen = false)}>
-        {t('common.cancel')}
-      </Button>
-      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
-    </div>
-  </form>
-</Modal>
+/>
 
-<Modal
-  bind:open={topicDialogOpen}
-  title={t(topicEditing ? 'topic.edit' : 'h.addTopic')}
-  description={topicEditing
-    ? t('topic.editHint')
-    : t('topic.addHint')}
-  onOpenChange={(open) => {
-    if (!open) topicFormError = null;
+<TopicModal
+  open={topicDialogOpen}
+  editing={topicEditing}
+  categoryId={topicCategoryId}
+  onClose={() => (topicDialogOpen = false)}
+  onDelete={async (topic) => {
+    topicDialogOpen = false;
+    await deleteTopic(topic);
   }}
->
-  <form class="space-y-4" onsubmit={saveTopic} novalidate>
-    <div class="space-y-2">
-      <Label for="topic-name">{t('field.name')}</Label>
-      <Input
-        id="topic-name"
-        bind:value={topicName}
-        placeholder={t('topic.namePlaceholder')}
-        required
-        autofocus
-        oninput={() => (topicFormError = null)}
-      />
-    </div>
-    {#if topicEditing !== null}
-      <p class="text-xs text-muted-foreground">{t('h.createdAt', { date: formatTimestamp(topicEditing.createdAt) })}</p>
-    {/if}
-    {#if topicFormError}
-      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-        {topicFormError}
-      </p>
-    {/if}
-    <div class="flex justify-end gap-2">
-      <Button type="button" variant="outline" onclick={() => (topicDialogOpen = false)}>
-        {t('common.cancel')}
-      </Button>
-      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
-    </div>
-  </form>
-</Modal>
+/>
 
-<Modal
-  bind:open={taskDialogOpen}
-  title={t(taskEditing ? 'task.edit' : 'h.addTask')}
-  description={t('task.hint')}
-  onOpenChange={(open) => {
-    if (!open) taskFormError = null;
+<TaskModal
+  open={taskDialogOpen}
+  editing={taskEditing}
+  topicId={taskTopicId}
+  onClose={() => (taskDialogOpen = false)}
+  onDelete={async (task) => {
+    taskDialogOpen = false;
+    requestDeleteTask(task);
+    return true;
   }}
->
-  <form class="space-y-4" onsubmit={saveTask} novalidate>
-    <div class="space-y-2">
-      <Label for="task-title">{t('common.title')}</Label>
-      <Input
-        id="task-title"
-        bind:value={taskTitle}
-        placeholder={t('task.titlePlaceholder')}
-        required
-        autofocus
-        oninput={() => (taskFormError = null)}
-      />
-    </div>
-    <EmojiPicker bind:value={taskIcon} label={t('task.icon')} />
-    <WeightPicker bind:value={taskWeight} label={t('task.weight')} />
-    <div class="grid gap-3 sm:grid-cols-2">
-      <div class="space-y-2">
-        <Label for="task-status">{t('common.status')}</Label>
-        <select
-          id="task-status"
-          class="select-field"
-          bind:value={taskStatus}
-        >
-          {#each TASK_STATUS_META as meta (meta.value)}
-            <option value={meta.value}>{t(meta.labelKey)}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="space-y-2">
-        <Label for="task-done-date">{t('filter.doneDate')}</Label>
-        <Input
-          id="task-done-date"
-          type="date"
-          bind:value={taskDoneDate}
-          disabled={taskStatus !== 'done'}
-        />
-      </div>
-    </div>
-    <details
-      class="rounded-xl border bg-muted/30 px-3 py-2"
-      bind:open={taskDetailsOpen}
-    >
-      <summary class="cursor-pointer select-none py-1 text-sm font-semibold text-foreground">
-        Çalışma Detayları: Süre, Tekrar, Alt Adımlar, Linkler
-      </summary>
-      <div class="mt-3 space-y-4 border-t pt-3">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <Label for="task-estimated-minutes">Tahmini Süre (dk)</Label>
-            <Input
-              id="task-estimated-minutes"
-              type="number"
-              min={5}
-              max={480}
-              step={5}
-              placeholder="Örn. 30"
-              bind:value={taskEstimatedMinutes}
-              oninput={() => (taskFormError = null)}
-            />
-          </div>
-          <div class="space-y-1.5">
-            <Label for="task-recurrence-rule">Tekrar Kuralı</Label>
-            <select
-              id="task-recurrence-rule"
-              class="select-field"
-              bind:value={taskRecurrenceRule}
-            >
-              <option value="">Yok</option>
-              <option value="daily">Her Gün</option>
-              <option value="weekdays:1,2,3,4,5">Hafta İçi</option>
-              <option value="times_per_week:3">Haftada 3</option>
-            </select>
-          </div>
-        </div>
+/>
 
-        <label class="flex cursor-pointer items-center gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            class="size-4 rounded border accent-primary"
-            bind:checked={taskSrEnabled}
-          />
-          <span>Aralıklı Tekrar (1 · 3 · 7 · 21 gün)</span>
-        </label>
-
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <Label for="task-new-subtask">Alt Adımlar</Label>
-            <span class="text-xs text-muted-foreground tabular-nums">
-              {taskSubtasks.length}/{MAX_TASK_SUBTASKS}
-            </span>
-          </div>
-          {#if taskSubtasks.length > 0}
-            <ul class="space-y-1.5">
-              {#each taskSubtasks as step (step.id)}
-                <li class="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm">
-                  <span class="min-w-0 flex-1 truncate {step.done ? 'text-muted-foreground line-through' : ''}">
-                    {step.title}
-                  </span>
-                  <button
-                    type="button"
-                    class="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
-                    aria-label={`Alt adımı sil: ${step.title}`}
-                    onclick={() => removeSubtask(step.id)}
-                  >
-                    <X class="size-3.5" />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          <div class="flex items-center gap-1.5">
-            <Input
-              id="task-new-subtask"
-              bind:value={newSubtaskTitle}
-              placeholder="Alt adım ekle..."
-              maxlength={200}
-              disabled={taskSubtasks.length >= MAX_TASK_SUBTASKS}
-              onkeydown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addSubtask();
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              class="size-10 shrink-0"
-              aria-label="Alt adım ekle"
-              disabled={newSubtaskTitle.trim() === '' || taskSubtasks.length >= MAX_TASK_SUBTASKS}
-              onclick={addSubtask}
-            >
-              <Plus class="size-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <Label for="task-new-link-title">Çalışma Linkleri</Label>
-            <span class="text-xs text-muted-foreground tabular-nums">
-              {taskStudyLinks.length}/{MAX_TASK_STUDY_LINKS}
-            </span>
-          </div>
-          {#if taskStudyLinks.length > 0}
-            <ul class="space-y-1.5">
-              {#each taskStudyLinks as link (link.id)}
-                <li class="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-sm">
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate font-medium">{link.title}</p>
-                    <p class="truncate text-xs text-muted-foreground">{link.url}</p>
-                  </div>
-                  <button
-                    type="button"
-                    class="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
-                    aria-label={`Linki sil: ${link.title}`}
-                    onclick={() => removeStudyLink(link.id)}
-                  >
-                    <X class="size-3.5" />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          <div class="grid gap-1.5 sm:grid-cols-[1fr_1fr_auto]">
-            <Input
-              id="task-new-link-title"
-              bind:value={newLinkTitle}
-              placeholder="Başlık"
-              maxlength={200}
-              disabled={taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
-              oninput={() => (taskFormError = null)}
-            />
-            <Input
-              id="task-new-link-url"
-              type="url"
-              bind:value={newLinkUrl}
-              placeholder="https://..."
-              disabled={taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
-              oninput={() => (taskFormError = null)}
-              onkeydown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addStudyLink();
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              class="size-10 shrink-0"
-              aria-label="Çalışma linki ekle"
-              disabled={newLinkTitle.trim() === '' ||
-                newLinkUrl.trim() === '' ||
-                taskStudyLinks.length >= MAX_TASK_STUDY_LINKS}
-              onclick={addStudyLink}
-            >
-              <Plus class="size-4" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </details>
-    {#if taskEditing !== null}
-      <p class="text-xs text-muted-foreground">
-        {t('h.createdAt', { date: formatTimestamp(taskEditing.createdAt) })} · {t('h.updatedAt', { date: formatTimestamp(taskEditing.updatedAt) })}
-        {#if taskEditing.doneDate !== null} · {t('h.doneAt', { date: formatDate(taskEditing.doneDate) })}{/if}
-      </p>
-    {/if}
-    {#if taskFormError}
-      <p class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-        {taskFormError}
-      </p>
-    {/if}
-    <div class="flex flex-wrap justify-end gap-2">
-      {#if taskEditing !== null && app.canDelete}
-        <Button type="button" variant="ghost" class="mr-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onclick={deleteEditedTask}>
-          <Trash2 class="size-4" /> {t('common.delete')}
-        </Button>
-      {/if}
-      <Button type="button" variant="outline" onclick={() => (taskDialogOpen = false)}>
-        {t('common.cancel')}
-      </Button>
-      <Button type="submit" disabled={app.busy}>{t('common.save')}</Button>
-    </div>
-  </form>
-</Modal>
+<ImportModal open={importDialogOpen} onClose={() => (importDialogOpen = false)} />
