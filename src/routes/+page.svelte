@@ -167,10 +167,21 @@
     templateId: string,
     examTitle?: string,
     examDate?: string,
-    dailyPercent?: number
+    dailyPercent?: number,
+    dailyCapacityMinutes?: number,
+    restDays?: readonly (0 | 1 | 2 | 3 | 4 | 5 | 6)[]
   ) {
-    if (dailyPercent !== undefined) {
-      await app.updateWorkspaceSettings({ dailyTargetPercent: dailyPercent });
+    if (dailyPercent !== undefined || dailyCapacityMinutes !== undefined || (restDays !== undefined && restDays.length > 0)) {
+      await app.updateWorkspaceSettings({
+        ...(dailyPercent !== undefined ? { dailyTargetPercent: dailyPercent } : {}),
+        ...(dailyCapacityMinutes !== undefined
+          ? {
+              dailyCapacityWeekday: dailyCapacityMinutes,
+              dailyCapacityWeekend: Math.min(720, Math.round(dailyCapacityMinutes * 1.5))
+            }
+          : {}),
+        ...(restDays !== undefined && restDays.length > 0 ? { restDays } : {})
+      });
     }
     if (templateId !== 'blank') {
       const tpl = getStarterTemplates(i18n.locale).find((item) => item.id === templateId);
