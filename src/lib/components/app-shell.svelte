@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { app } from '#lib/state/app.svelte.js';
+  import { timer } from '#lib/state/timer.svelte.js';
   import { ui, SHEET_CLASS } from '#lib/state/ui.svelte.js';
   import { t } from '#lib/i18n/index.svelte.js';
   import NavLinks from './nav-links.svelte';
   import BottomTabs from './bottom-tabs.svelte';
   import QuickAddSheet from './quick-add-sheet.svelte';
   import FocusTimer from './focus-timer.svelte';
+  import UndoToast from './undo-toast.svelte';
+  import OfflineBanner from './offline-banner.svelte';
   import StreakBadge from './streak-badge.svelte';
   import ThemeToggle from './theme-toggle.svelte';
   import TurtleMascot from './turtle-mascot.svelte';
@@ -36,6 +39,30 @@
       .map((part) => part[0]?.toUpperCase() ?? '')
       .join('')
   );
+
+  let showWorkspaceSwitcher = $derived(app.workspaces.length > 1);
+
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    function onKeydown(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'k' && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        if (app.canEditPlan) ui.quickAddOpen = true;
+        window.dispatchEvent(new CustomEvent('neurelium:command-palette'));
+      } else if (key === 'f' && event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        if (timer.status === 'running' || timer.status === 'paused') {
+          timer.restore();
+        } else if (app.canRecordProgress) {
+          timer.openQuick();
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeydown);
+    return () => window.removeEventListener('keydown', onKeydown);
+  });
 
   async function switchWorkspace(id: string) {
     ui.workspaceSheetOpen = false;
@@ -118,23 +145,33 @@
     class="sticky top-0 z-30 flex items-center gap-2 border-b bg-background/90 px-3 pb-2 backdrop-blur md:hidden"
     style="padding-top: calc(0.5rem + env(safe-area-inset-top))"
   >
-    <button
-      type="button"
-      class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-left"
-      aria-label={t('shell.switchWorkspace')}
-      onclick={() => (ui.workspaceSheetOpen = true)}
-    >
-      <span
-        class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
-        aria-hidden="true">{(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}</span
+    {#if showWorkspaceSwitcher}
+      <button
+        type="button"
+        class="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3 text-left"
+        aria-label={t('shell.switchWorkspace')}
+        onclick={() => (ui.workspaceSheetOpen = true)}
       >
-      <span class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
-      {#if app.busy}
-        <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
-      {:else}
-        <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      {/if}
-    </button>
+        <span
+          class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
+          aria-hidden="true">{(app.workspace?.name ?? 'N').charAt(0).toUpperCase()}</span
+        >
+        <span class="truncate text-sm font-semibold">{app.workspace?.name ?? 'Neurelium'}</span>
+        {#if app.busy}
+          <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
+        {:else}
+          <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {/if}
+      </button>
+    {:else}
+      <a href="/" class="flex h-10 min-w-0 flex-1 items-center gap-2">
+        <TurtleMascot class="size-8 shrink-0" />
+        <span class="truncate font-heading text-base font-bold">Neurelium</span>
+        {#if app.busy}
+          <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-label={t('shell.updating')} />
+        {/if}
+      </a>
+    {/if}
     <StreakBadge />
     <a
       href="/settings"
@@ -168,23 +205,25 @@
       {/if}
     </div>
 
-    <div class="mb-4 space-y-2">
-      <label class="text-xs font-medium text-sidebar-foreground/70" for="workspace-select">
-        {t('shell.workspace')}
-      </label>
-      <select
-        id="workspace-select"
-        class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
-        value={app.workspace?.id ?? ''}
-        onchange={switchFromSelect}
-        disabled={app.busy}
-      >
-        {#each app.workspaces as workspace (workspace.id)}
-          <option value={workspace.id}>{workspace.name}</option>
-        {/each}
-      </select>
-      {@render newWorkspace()}
-    </div>
+    {#if showWorkspaceSwitcher}
+      <div class="mb-4 space-y-2">
+        <label class="text-xs font-medium text-sidebar-foreground/70" for="workspace-select">
+          {t('shell.workspace')}
+        </label>
+        <select
+          id="workspace-select"
+          class="h-10 w-full rounded-xl border bg-card px-3 text-sm"
+          value={app.workspace?.id ?? ''}
+          onchange={switchFromSelect}
+          disabled={app.busy}
+        >
+          {#each app.workspaces as workspace (workspace.id)}
+            <option value={workspace.id}>{workspace.name}</option>
+          {/each}
+        </select>
+        {@render newWorkspace()}
+      </div>
+    {/if}
 
     {#if app.canEditPlan}
       <Button class="mb-3 h-10 w-full justify-start" onclick={() => (ui.quickAddOpen = true)}>
@@ -238,6 +277,9 @@
 
   <main class="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10">
     <div class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 md:py-8">
+      <div class="mb-3 empty:hidden">
+        <OfflineBanner />
+      </div>
       {#if app.workspaceRole === 'viewer'}
         <div
           class="mb-4 rounded-2xl bg-shell-muted px-3 py-2 text-sm text-shell-foreground dark:text-shell"
@@ -330,3 +372,10 @@
 
 <QuickAddSheet />
 <FocusTimer />
+<div
+  class="pointer-events-none fixed inset-0 z-50 transition-transform {timer.open && timer.minimized
+    ? '-translate-y-18 md:translate-y-0'
+    : ''}"
+>
+  <UndoToast />
+</div>

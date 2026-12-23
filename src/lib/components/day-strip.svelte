@@ -4,7 +4,10 @@
   import { addDays, daysBetween, startOfWeek } from '#lib/domain/algorithms/week.js';
   import type { IsoDate } from '#lib/domain/models/common.js';
 
-  let { selected = $bindable() }: { selected: IsoDate } = $props();
+  let {
+    selected = $bindable(),
+    allowFuture = true
+  }: { selected: IsoDate; allowFuture?: boolean } = $props();
 
   let days = $derived.by(() => {
     const start = startOfWeek(app.today);
@@ -26,14 +29,16 @@
   {#each days as day (day.date)}
     <button
       type="button"
-      disabled={day.future}
+      disabled={!allowFuture && day.future}
       aria-pressed={selected === day.date}
       aria-label={`${i18n.date(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}${day.outcome === 'met' ? ` · ${t('plan.dayMet')}` : ''}`}
       class="flex min-h-16 flex-col items-center justify-center rounded-xl text-sm transition-colors disabled:opacity-40 {selected === day.date
         ? 'bg-primary text-primary-foreground'
         : day.isToday
           ? 'bg-primary/10 text-foreground'
-          : 'bg-muted/60 text-foreground hover:bg-muted'}"
+          : day.future
+            ? 'border border-dashed border-border/80 bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+            : 'bg-muted/60 text-foreground hover:bg-muted'}"
       onclick={() => (selected = day.date)}
     >
       <span class="text-[11px] opacity-80">{i18n.date(day.date, { weekday: 'short' })}</span>

@@ -357,4 +357,65 @@ describe('calculateMilestoneProgress', () => {
     expect(progress.completionPercentage).toBe(100);
     expect(progress.completedWeight).toBe(10);
   });
+
+  test('uses explicit startDate, excludes rest/holiday days, and computes derivedStatus & missingTaskIds', () => {
+    // 2026-10-05 (Mon) to 2026-10-12 (Mon) = 7 calendar days, minus 1 Sunday (Oct 11) and 1 holiday (Oct 7) = 5 study days
+    const m = {
+      ...milestone(mathScope, timestamp, '2026-10-12'),
+      startDate: '2026-10-05',
+    };
+    const progress = calculateMilestoneProgress(
+      context({
+        milestone: m,
+        today: '2026-10-08', // Tue(6), Thu(8) = 2 study days elapsed out of 5 -> 40%
+        categories: [category('Math')],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [
+          doneTask('done-1', 'math-topic', 4, '2026-10-06'),
+          task('todo-1', 'math-topic', 6),
+        ],
+        restWeekdays: [0], // Sunday
+        holidayDates: ['2026-10-07'], // Wednesday
+      })
+    );
+
+    expect(progress.effectiveStartDate).toBe('2026-10-05');
+    expect(progress.elapsedPercentage).toBe(40);
+    expect(progress.remainingStudyDays).toBe(3);
+    expect(progress.derivedStatus).toBe('active');
+    expect(progress.missingTaskIds).toEqual([asTaskId('todo-1')]);
+  });
+
+  test('derives achieved, missed, and respects paused/archived statuses', () => {
+    const achieved = calculateMilestoneProgress(
+      context({
+        today: '2026-10-15',
+        categories: [category('Math')],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [doneTask('a', 'math-topic', 10, '2026-10-10')],
+      })
+    );
+    expect(achieved.derivedStatus).toBe('achieved');
+
+    const missed = calculateMilestoneProgress(
+      context({
+        today: '2026-11-05',
+        categories: [category('Math')],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [task('a', 'math-topic', 10)],
+      })
+    );
+    expect(missed.derivedStatus).toBe('missed');
+
+    const paused = calculateMilestoneProgress(
+      context({
+        milestone: { ...milestone(mathScope), status: 'paused' },
+        today: '2026-11-05',
+        categories: [category('Math')],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [task('a', 'math-topic', 10)],
+      })
+    );
+    expect(paused.derivedStatus).toBe('paused');
+  });
 });

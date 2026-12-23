@@ -52,6 +52,8 @@
     pending: 'fill-card',
     missed: 'fill-muted',
     skip: 'fill-muted',
+    rest: 'fill-primary/20',
+    frozen: 'fill-sky-500/30',
     future: 'fill-transparent'
   };
 </script>

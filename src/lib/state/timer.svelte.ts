@@ -20,6 +20,17 @@ import {
 
 export type { FocusTimerStatus };
 
+export type PomodoroPreset = '25/5' | '50/10' | 'custom';
+export type FocusTimerPhase = 'focus' | 'break';
+
+export const POMODORO_PRESETS: Record<
+  Exclude<PomodoroPreset, 'custom'>,
+  { readonly focusMinutes: number; readonly breakMinutes: number }
+> = {
+  '25/5': { focusMinutes: 25, breakMinutes: 5 },
+  '50/10': { focusMinutes: 50, breakMinutes: 10 }
+};
+
 function readStorage(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -107,6 +118,15 @@ export class FocusTimerStore {
   remainingSeconds = $state(DEFAULT_FOCUS_MINUTES * 60);
   elapsedSeconds = $state(0);
 
+  // V3 Focus Timer v2 state
+  preset = $state<PomodoroPreset>('25/5');
+  breakMinutes = $state(5);
+  phase = $state<FocusTimerPhase>('focus');
+  freeMode = $state(false);
+  bookmarkDraft = $state('');
+  pendingDifficultyEntryId = $state<string | null>(null);
+  pendingDifficultyTaskId = $state<string | null>(null);
+
   #targetEndMs: number | null = null;
   #lastTickMs: number | null = null;
   #intervalId: ReturnType<typeof setInterval> | null = null;
@@ -122,6 +142,7 @@ export class FocusTimerStore {
     const restored = parseStoredTimerSnapshot(readStorage(), Date.now());
     if (restored === null) return;
     this.#apply(restored.state, false);
+    this.freeMode = restored.state.taskId === null && restored.state.open;
     if (restored.state.status === 'running') {
       this.#startInterval();
     } else if (restored.justFinished) {
@@ -131,11 +152,107 @@ export class FocusTimerStore {
   }
 
   openForTask(task: { id: string; title: string; entryId?: string | null }): void {
+    this.freeMode = false;
+    this.phase = 'focus';
+    this.bookmarkDraft = '';
     this.#apply(openForTaskSnapshot(this.#snapshot(), task));
   }
 
   openQuick(): void {
+    this.freeMode = true;
+    this.phase = 'focus';
     this.#apply(openQuickSnapshot(this.#snapshot()));
+  }
+
+  openFree(minutes?: number): void {
+    this.freeMode = true;
+    this.phase = 'focus';
+    this.bookmarkDraft = '';
+    const next = openQuickSnapshot(this.#snapshot());
+    if (
+      minutes !== undefined &&
+      Number.isFinite(minutes) &&
+      minutes > 0 &&
+      next.status === 'idle'
+    ) {
+      const normalized = Math.max(1, Math.round(minutes));
+      this.#apply({
+        ...next,
+        plannedMinutes: normalized,
+        remainingSeconds: normalized * 60
+      });
+      return;
+    }
+    this.#apply(next);
+  }
+
+  selectPreset(
+    preset: PomodoroPreset,
+    customFocusMinutes?: number,
+    customBreakMinutes?: number
+  ): void {
+    this.preset = preset;
+    if (preset !== 'custom') {
+      const config = POMODORO_PRESETS[preset];
+      this.breakMinutes = config.breakMinutes;
+      if (this.status === 'idle' && this.phase === 'focus') {
+        this.plannedMinutes = config.focusMinutes;
+        this.remainingSeconds = config.focusMinutes * 60;
+        this.#persist();
+      }
+      return;
+    }
+
+    if (
+      customBreakMinutes !== undefined &&
+      Number.isFinite(customBreakMinutes) &&
+      customBreakMinutes > 0
+    ) {
+      this.breakMinutes = Math.max(1, Math.round(customBreakMinutes));
+    }
+    if (
+      customFocusMinutes !== undefined &&
+      Number.isFinite(customFocusMinutes) &&
+      customFocusMinutes > 0 &&
+      this.status === 'idle' &&
+      this.phase === 'focus'
+    ) {
+      const normalized = Math.max(1, Math.round(customFocusMinutes));
+      this.plannedMinutes = normalized;
+      this.remainingSeconds = normalized * 60;
+      this.#persist();
+    }
+  }
+
+  startBreak(minutes?: number): void {
+    const duration =
+      minutes !== undefined && Number.isFinite(minutes) && minutes > 0
+        ? Math.max(1, Math.round(minutes))
+        : this.breakMinutes;
+    this.phase = 'break';
+    const next = startTimerSnapshot(this.#snapshot(), duration, Date.now());
+    this.#apply(next);
+    this.#startInterval();
+  }
+
+  startFocus(minutes?: number): void {
+    const duration =
+      minutes !== undefined && Number.isFinite(minutes) && minutes > 0
+        ? Math.max(1, Math.round(minutes))
+        : this.plannedMinutes;
+    this.phase = 'focus';
+    const next = startTimerSnapshot(this.#snapshot(), duration, Date.now());
+    this.#apply(next);
+    this.#startInterval();
+  }
+
+  setBookmarkDraft(value: string): void {
+    this.bookmarkDraft = value;
+  }
+
+  clearPendingDifficulty(): void {
+    this.pendingDifficultyEntryId = null;
+    this.pendingDifficultyTaskId = null;
   }
 
   start(minutes: number): void {
@@ -178,13 +295,25 @@ export class FocusTimerStore {
         durationMinutes,
         ...(entryId !== null ? { entryId } : {})
       });
+      if (ok) {
+        const resolvedEntryId =
+          entryId ?? app.weekEntries.find((entry) => entry.taskId === taskId)?.id ?? null;
+        this.pendingDifficultyEntryId = resolvedEntryId;
+        this.pendingDifficultyTaskId = taskId;
+      }
     }
+    this.freeMode = false;
+    this.phase = 'focus';
+    this.bookmarkDraft = '';
     this.#apply(createIdleTimerSnapshot());
     return ok;
   }
 
   cancel(): void {
     this.#stopInterval();
+    this.freeMode = false;
+    this.phase = 'focus';
+    this.bookmarkDraft = '';
     this.#apply(createIdleTimerSnapshot());
   }
 

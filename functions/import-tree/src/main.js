@@ -79,6 +79,15 @@ const ACTIVITY_ENTITY_TYPES = new Set([
   'invitation'
 ]);
 const MILESTONE_SCOPE_KINDS = new Set(['category', 'topic']);
+const DIFFICULTY_RATINGS = new Set(['easy', 'medium', 'hard']);
+const SESSION_KINDS = new Set(['one_off', 'habit', 'review']);
+const MILESTONE_STATUSES = new Set(['active', 'achieved', 'missed', 'paused', 'archived']);
+const RECURRENCE_RULE_PATTERN = /^(daily|weekdays:[0-6](,[0-6]){0,6}|times_per_week:[1-7])$/;
+const MAX_SUBTASKS = 30;
+const MAX_SUBTASKS_BYTES = 8192;
+const MAX_STUDY_LINKS = 10;
+const MAX_BOOKMARK_LENGTH = 512;
+const MAX_DATE_LIST_ITEMS = 366;
 const COLORS = new Set([
   'amber',
   'lime',
@@ -307,6 +316,185 @@ function durationMinutes(value, path) {
     );
   }
   return value;
+}
+
+function optionalInt(value, path, min, max) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new AppError(
+      `${path} must be an integer from ${min} to ${max}.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return value;
+}
+
+function optionalBool(value, path) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'boolean') {
+    throw new AppError(`${path} must be a boolean.`, 400, 'VALIDATION_ERROR');
+  }
+  return value;
+}
+
+function optionalEnum(value, path, allowed) {
+  if (value === undefined || value === null || value === '') return null;
+  return enumText(value, path, allowed);
+}
+
+export function sanitizeRecurrenceRule(value, path = 'data.recurrenceRule') {
+  if (value === undefined || value === null || value === '') return null;
+  const result = text(value, path, 128);
+  if (!RECURRENCE_RULE_PATTERN.test(result)) {
+    throw new AppError(
+      `${path} must be a valid recurrence rule.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return result;
+}
+
+function parseJsonOrArray(value, path) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    let parsed;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw new AppError(`${path} must be valid JSON.`, 400, 'VALIDATION_ERROR');
+    }
+    if (!Array.isArray(parsed)) {
+      throw new AppError(`${path} must be an array.`, 400, 'VALIDATION_ERROR');
+    }
+    return parsed;
+  }
+  throw new AppError(`${path} must be an array or JSON array string.`, 400, 'VALIDATION_ERROR');
+}
+
+export function sanitizeSubtasks(value, path = 'data.subtasks') {
+  if (value === undefined || value === null || value === '') return null;
+  const items = parseJsonOrArray(value, path);
+  if (items.length > MAX_SUBTASKS) {
+    throw new AppError(
+      `${path} cannot exceed ${MAX_SUBTASKS} items.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  const normalized = items.map((item, index) => {
+    const entry = object(item, `${path}[${index}]`);
+    const id = text(entry.id, `${path}[${index}].id`, MAX_ID_LENGTH);
+    const title = text(entry.title, `${path}[${index}].title`, MAX_NAME_LENGTH);
+    if (typeof entry.done !== 'boolean') {
+      throw new AppError(`${path}[${index}].done must be a boolean.`, 400, 'VALIDATION_ERROR');
+    }
+    const result = { id, title, done: entry.done };
+    if (entry.order !== undefined) {
+      if (typeof entry.order !== 'number' || !Number.isInteger(entry.order) || entry.order < 0) {
+        throw new AppError(
+          `${path}[${index}].order must be a non-negative integer.`,
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
+      result.order = entry.order;
+    }
+    return result;
+  });
+  const serialized = JSON.stringify(normalized);
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_SUBTASKS_BYTES) {
+    throw new AppError(
+      `${path} cannot exceed ${MAX_SUBTASKS_BYTES} bytes.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return serialized;
+}
+
+export function sanitizeStudyLinks(value, path = 'data.studyLinks') {
+  if (value === undefined || value === null || value === '') return null;
+  const items = parseJsonOrArray(value, path);
+  if (items.length > MAX_STUDY_LINKS) {
+    throw new AppError(
+      `${path} cannot exceed ${MAX_STUDY_LINKS} items.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  const normalized = items.map((item, index) => {
+    const entry = object(item, `${path}[${index}]`);
+    const title = text(entry.title, `${path}[${index}].title`, MAX_NAME_LENGTH);
+    const rawUrl = text(entry.url, `${path}[${index}].url`, MAX_URL_LENGTH);
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new AppError(`${path}[${index}].url must be a valid URL.`, 400, 'VALIDATION_ERROR');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new AppError(
+        `${path}[${index}].url must use http or https protocol.`,
+        400,
+        'VALIDATION_ERROR'
+      );
+    }
+    const result = { title, url: parsed.toString() };
+    if (entry.id !== undefined && entry.id !== null && entry.id !== '') {
+      result.id = text(entry.id, `${path}[${index}].id`, MAX_ID_LENGTH);
+    }
+    return result;
+  });
+  return JSON.stringify(normalized);
+}
+
+function sanitizeRestDays(value, path) {
+  if (value === undefined || value === null || value === '') return null;
+  const items = parseJsonOrArray(value, path);
+  if (items.length > 7) {
+    throw new AppError(`${path} cannot exceed 7 days.`, 400, 'VALIDATION_ERROR');
+  }
+  const seen = new Set();
+  const normalized = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const day = items[index];
+    if (typeof day !== 'number' || !Number.isInteger(day) || day < 0 || day > 6) {
+      throw new AppError(
+        `${path}[${index}] must be an integer from 0 to 6.`,
+        400,
+        'VALIDATION_ERROR'
+      );
+    }
+    if (!seen.has(day)) {
+      seen.add(day);
+      normalized.push(day);
+    }
+  }
+  return JSON.stringify(normalized);
+}
+
+function sanitizeDateList(value, path) {
+  if (value === undefined || value === null || value === '') return null;
+  const items = parseJsonOrArray(value, path);
+  if (items.length > MAX_DATE_LIST_ITEMS) {
+    throw new AppError(
+      `${path} cannot exceed ${MAX_DATE_LIST_ITEMS} dates.`,
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  const seen = new Set();
+  const normalized = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const dateStr = isoDate(items[index], `${path}[${index}]`);
+    if (!seen.has(dateStr)) {
+      seen.add(dateStr);
+      normalized.push(dateStr);
+    }
+  }
+  return JSON.stringify(normalized);
 }
 
 function color(value, path) {
@@ -605,11 +793,30 @@ async function assertTaskCapacity(tables, users, workspaceId, ownerId, incoming 
 async function assertMilestoneCapacity(tables, users, workspaceId, ownerId) {
   const { plan, limits } = await readPlan(tables, users, ownerId);
   const today = new Date().toISOString().slice(0, 10);
-  const count = await countRows(tables, TABLES.milestones, [
-    Query.equal('workspaceId', workspaceId),
-    Query.greaterThanEqual('dueDate', today)
-  ]);
-  if (count >= limits.activeMilestonesPerWorkspace) {
+  let activeCount = 0;
+  let cursor = null;
+  while (true) {
+    const queries = [
+      Query.equal('workspaceId', workspaceId),
+      Query.greaterThanEqual('dueDate', today),
+      Query.orderAsc('$id'),
+      Query.limit(BATCH_SIZE)
+    ];
+    if (cursor !== null) queries.push(Query.cursorAfter(cursor));
+    const page = await tables.listRows({
+      databaseId: DATABASE_ID,
+      tableId: TABLES.milestones,
+      queries
+    });
+    for (const row of page.rows) {
+      if (row.status === 'achieved' || row.status === 'archived') continue;
+      if (typeof row.dueDate === 'string' && row.dueDate < today) continue;
+      activeCount += 1;
+    }
+    if (page.rows.length < BATCH_SIZE) break;
+    cursor = page.rows[page.rows.length - 1].$id;
+  }
+  if (activeCount >= limits.activeMilestonesPerWorkspace) {
     throw new AppError(
       `${planName(plan)} plan allows ${limits.activeMilestonesPerWorkspace} active milestones per workspace.`,
       403,
@@ -903,6 +1110,16 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
           'status',
           'statusChangedAt',
           'doneDate',
+          'estimatedMinutes',
+          'recurrenceRule',
+          'srEnabled',
+          'srStage',
+          'srIntervalDays',
+          'srDueDate',
+          'difficulty',
+          'contextBookmark',
+          'subtasks',
+          'studyLinks',
           'createdAt',
           'updatedAt'
         ]),
@@ -919,6 +1136,20 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
         status: status(input.status, 'data.status'),
         statusChangedAt: isoDateTime(input.statusChangedAt, 'data.statusChangedAt', true),
         doneDate: isoDate(input.doneDate, 'data.doneDate', true),
+        estimatedMinutes: optionalInt(input.estimatedMinutes, 'data.estimatedMinutes', 1, 1440),
+        recurrenceRule: sanitizeRecurrenceRule(input.recurrenceRule, 'data.recurrenceRule'),
+        srEnabled: optionalBool(input.srEnabled, 'data.srEnabled'),
+        srStage: optionalInt(input.srStage, 'data.srStage', 0, 100),
+        srIntervalDays: optionalInt(input.srIntervalDays, 'data.srIntervalDays', 0, 3650),
+        srDueDate: isoDate(input.srDueDate, 'data.srDueDate', true),
+        difficulty: optionalEnum(input.difficulty, 'data.difficulty', DIFFICULTY_RATINGS),
+        contextBookmark: nullableText(
+          input.contextBookmark,
+          'data.contextBookmark',
+          MAX_BOOKMARK_LENGTH
+        ),
+        subtasks: sanitizeSubtasks(input.subtasks, 'data.subtasks'),
+        studyLinks: sanitizeStudyLinks(input.studyLinks, 'data.studyLinks'),
         createdAt: now,
         updatedAt: now
       };
@@ -932,6 +1163,8 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
           'weekStart',
           'status',
           'completedDate',
+          'plannedDate',
+          'kind',
           'createdAt'
         ]),
         'data'
@@ -944,6 +1177,8 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
         weekStart: isoDate(input.weekStart, 'data.weekStart'),
         status: status(input.status, 'data.status'),
         completedDate: isoDate(input.completedDate, 'data.completedDate', true),
+        plannedDate: isoDate(input.plannedDate, 'data.plannedDate', true),
+        kind: optionalEnum(input.kind, 'data.kind', SESSION_KINDS),
         createdAt: now
       };
     }
@@ -957,6 +1192,9 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
           'completedDate',
           'durationMinutes',
           'note',
+          'difficultyRating',
+          'sessionKind',
+          'bookmarkSnapshot',
           'taskName',
           'topicName',
           'categoryName',
@@ -983,6 +1221,17 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
         completedDate: isoDate(input.completedDate, 'data.completedDate'),
         durationMinutes: durationMinutes(input.durationMinutes, 'data.durationMinutes'),
         note: nullableText(input.note, 'data.note', MAX_NOTE_LENGTH),
+        difficultyRating: optionalEnum(
+          input.difficultyRating,
+          'data.difficultyRating',
+          DIFFICULTY_RATINGS
+        ),
+        sessionKind: optionalEnum(input.sessionKind, 'data.sessionKind', SESSION_KINDS),
+        bookmarkSnapshot: nullableText(
+          input.bookmarkSnapshot,
+          'data.bookmarkSnapshot',
+          MAX_BOOKMARK_LENGTH
+        ),
         taskName: nullableText(input.taskName, 'data.taskName', MAX_NAME_LENGTH),
         topicName: nullableText(input.topicName, 'data.topicName', MAX_NAME_LENGTH),
         categoryName: nullableText(input.categoryName, 'data.categoryName', MAX_NAME_LENGTH),
@@ -1044,6 +1293,8 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
           'scopeId',
           'targetPercentage',
           'dueDate',
+          'startDate',
+          'status',
           'createdAt',
           'updatedAt'
         ]),
@@ -1065,6 +1316,8 @@ async function sanitizeRow(tables, tableId, input, workspaceId, userId, actor, r
         scopeId,
         targetPercentage: percentage(input.targetPercentage, 'data.targetPercentage'),
         dueDate: isoDate(input.dueDate, 'data.dueDate'),
+        startDate: isoDate(input.startDate, 'data.startDate', true),
+        status: optionalEnum(input.status, 'data.status', MILESTONE_STATUSES),
         createdAt: now,
         updatedAt: now
       };
@@ -1129,16 +1382,40 @@ async function recordTaskProgress(context, body) {
   await requireScopedRow(tables, TABLES.tasks, taskId, workspaceId, 'Task');
 
   const now = new Date().toISOString();
+  const data = {
+    status: nextStatus,
+    statusChangedAt: now,
+    doneDate: nextDoneDate,
+    updatedAt: now
+  };
+  if (body.srStage !== undefined) {
+    data.srStage = optionalInt(body.srStage, 'srStage', 0, 100);
+  }
+  if (body.srIntervalDays !== undefined) {
+    data.srIntervalDays = optionalInt(body.srIntervalDays, 'srIntervalDays', 0, 3650);
+  }
+  if (body.srDueDate !== undefined) {
+    data.srDueDate = isoDate(body.srDueDate, 'srDueDate', true);
+  }
+  if (body.difficulty !== undefined) {
+    data.difficulty = optionalEnum(body.difficulty, 'difficulty', DIFFICULTY_RATINGS);
+  }
+  if (body.contextBookmark !== undefined) {
+    data.contextBookmark = nullableText(
+      body.contextBookmark,
+      'contextBookmark',
+      MAX_BOOKMARK_LENGTH
+    );
+  }
+  if (body.subtasks !== undefined) {
+    data.subtasks = sanitizeSubtasks(body.subtasks, 'subtasks');
+  }
+
   const row = await tables.updateRow({
     databaseId: DATABASE_ID,
     tableId: TABLES.tasks,
     rowId: taskId,
-    data: {
-      status: nextStatus,
-      statusChangedAt: now,
-      doneDate: nextDoneDate,
-      updatedAt: now
-    }
+    data
   });
   return { row };
 }
@@ -1154,6 +1431,14 @@ async function createWorkspace(context, body) {
       'weekStartsOn',
       'categoryOverrideMode',
       'dailyTargetPercent',
+      'dailyCapacityWeekday',
+      'dailyCapacityWeekend',
+      'restDays',
+      'holidayDates',
+      'frozenDates',
+      'streakFreezesRemaining',
+      'inboxTopicId',
+      'simpleMode',
       'createdAt',
       'updatedAt'
     ]),
@@ -1185,6 +1470,45 @@ async function createWorkspace(context, body) {
     createdAt: now,
     updatedAt: now
   };
+  if (input.dailyCapacityWeekday !== undefined) {
+    data.dailyCapacityWeekday = optionalInt(
+      input.dailyCapacityWeekday,
+      'data.dailyCapacityWeekday',
+      15,
+      1440
+    );
+  }
+  if (input.dailyCapacityWeekend !== undefined) {
+    data.dailyCapacityWeekend = optionalInt(
+      input.dailyCapacityWeekend,
+      'data.dailyCapacityWeekend',
+      0,
+      1440
+    );
+  }
+  if (input.restDays !== undefined) {
+    data.restDays = sanitizeRestDays(input.restDays, 'data.restDays');
+  }
+  if (input.holidayDates !== undefined) {
+    data.holidayDates = sanitizeDateList(input.holidayDates, 'data.holidayDates');
+  }
+  if (input.frozenDates !== undefined) {
+    data.frozenDates = sanitizeDateList(input.frozenDates, 'data.frozenDates');
+  }
+  if (input.streakFreezesRemaining !== undefined) {
+    data.streakFreezesRemaining = optionalInt(
+      input.streakFreezesRemaining,
+      'data.streakFreezesRemaining',
+      0,
+      10
+    );
+  }
+  if (input.inboxTopicId !== undefined) {
+    data.inboxTopicId = optionalId(input.inboxTopicId, 'data.inboxTopicId');
+  }
+  if (input.simpleMode !== undefined) {
+    data.simpleMode = optionalBool(input.simpleMode, 'data.simpleMode');
+  }
 
   await userTeams.create({
     teamId: workspaceId,
@@ -1212,7 +1536,20 @@ async function updateWorkspace(context, body) {
   const input = object(body.data, 'data');
   rejectUnknownKeys(
     input,
-    new Set(['name', 'weekStartsOn', 'categoryOverrideMode', 'dailyTargetPercent']),
+    new Set([
+      'name',
+      'weekStartsOn',
+      'categoryOverrideMode',
+      'dailyTargetPercent',
+      'dailyCapacityWeekday',
+      'dailyCapacityWeekend',
+      'restDays',
+      'holidayDates',
+      'frozenDates',
+      'streakFreezesRemaining',
+      'inboxTopicId',
+      'simpleMode'
+    ]),
     'data'
   );
 
@@ -1238,6 +1575,45 @@ async function updateWorkspace(context, body) {
       input.dailyTargetPercent,
       'data.dailyTargetPercent'
     );
+  }
+  if (input.dailyCapacityWeekday !== undefined) {
+    patch.dailyCapacityWeekday = optionalInt(
+      input.dailyCapacityWeekday,
+      'data.dailyCapacityWeekday',
+      15,
+      1440
+    );
+  }
+  if (input.dailyCapacityWeekend !== undefined) {
+    patch.dailyCapacityWeekend = optionalInt(
+      input.dailyCapacityWeekend,
+      'data.dailyCapacityWeekend',
+      0,
+      1440
+    );
+  }
+  if (input.restDays !== undefined) {
+    patch.restDays = sanitizeRestDays(input.restDays, 'data.restDays');
+  }
+  if (input.holidayDates !== undefined) {
+    patch.holidayDates = sanitizeDateList(input.holidayDates, 'data.holidayDates');
+  }
+  if (input.frozenDates !== undefined) {
+    patch.frozenDates = sanitizeDateList(input.frozenDates, 'data.frozenDates');
+  }
+  if (input.streakFreezesRemaining !== undefined) {
+    patch.streakFreezesRemaining = optionalInt(
+      input.streakFreezesRemaining,
+      'data.streakFreezesRemaining',
+      0,
+      10
+    );
+  }
+  if (input.inboxTopicId !== undefined) {
+    patch.inboxTopicId = optionalId(input.inboxTopicId, 'data.inboxTopicId');
+  }
+  if (input.simpleMode !== undefined) {
+    patch.simpleMode = optionalBool(input.simpleMode, 'data.simpleMode');
   }
 
   if (Object.keys(patch).length === 0) {

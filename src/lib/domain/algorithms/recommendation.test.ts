@@ -514,4 +514,107 @@ describe('recommendStudyTasks', () => {
 
     expect(result.primary?.task.id).toBe(asTaskId('math-task'));
   });
+
+  test('deadline strategy boosts urgent milestone tasks with deadline reason', () => {
+    const urgentMilestone = {
+      id: asCategoryId('m1') as unknown as import('../models/identifiers').MilestoneId,
+      workspaceId,
+      title: 'Math Midterm',
+      scope: { kind: 'category' as const, categoryId: asCategoryId('Math') },
+      targetPercentage: 100,
+      dueDate: '2026-10-31',
+      createdAt,
+      updatedAt: createdAt,
+    };
+
+    const result = recommendStudyTasks(
+      context({
+        categories: [category('Math', 3), category('Physics', 8)],
+        topics: [topic('math-topic', 'Math'), topic('physics-topic', 'Physics')],
+        tasks: [
+          task('math-task', 'math-topic', 4),
+          task('physics-task', 'physics-topic', 5),
+        ],
+        poolEntries: [
+          entry('entry-math', 'math-task'),
+          entry('entry-physics', 'physics-task'),
+        ],
+        milestones: [urgentMilestone],
+        options: { strategy: 'deadline' },
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('math-task'));
+    expect(result.primary?.reason.kind).toBe('deadline');
+  });
+
+  test('focus-category strategy boosts the selected category subtree', () => {
+    const result = recommendStudyTasks(
+      context({
+        categories: [
+          category('Math', 3),
+          category('Algebra', 3, 'Math'),
+          category('Physics', 9),
+        ],
+        topics: [
+          topic('algebra-topic', 'Algebra'),
+          topic('physics-topic', 'Physics'),
+        ],
+        tasks: [
+          task('algebra-task', 'algebra-topic', 4),
+          task('physics-task', 'physics-topic', 5),
+        ],
+        poolEntries: [
+          entry('entry-algebra', 'algebra-task'),
+          entry('entry-physics', 'physics-task'),
+        ],
+        options: { strategy: 'focus-category', focusCategoryId: asCategoryId('Math') },
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('algebra-task'));
+    expect(result.primary?.reason.kind).toBe('focus-category');
+  });
+
+  test('lowEnergyMode and maxMinutesAvailable filter candidates appropriately', () => {
+    const result = recommendStudyTasks(
+      context({
+        categories: [category('Math', 5)],
+        topics: [topic('math-topic', 'Math')],
+        tasks: [
+          { ...task('heavy-task', 'math-topic', 5), estimatedMinutes: 60 },
+          { ...task('light-task', 'math-topic', 1), estimatedMinutes: 15, difficulty: 'easy' },
+        ],
+        poolEntries: [
+          entry('entry-heavy', 'heavy-task'),
+          entry('entry-light', 'light-task'),
+        ],
+        options: { lowEnergyMode: true, maxMinutesAvailable: 20 },
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('light-task'));
+    expect(result.primary?.reason.kind).toBe('low-energy');
+    expect(result.alternatives).toEqual([]);
+  });
+
+  test('prioritizes due spaced-repetition reviews with review-due reason', () => {
+    const result = recommendStudyTasks(
+      context({
+        categories: [category('Math', 5), category('Physics', 5)],
+        topics: [topic('math-topic', 'Math'), topic('physics-topic', 'Physics')],
+        tasks: [
+          { ...task('math-review', 'math-topic', 4), srEnabled: true, srDueDate: '2026-10-28' },
+          task('physics-task', 'physics-topic', 5),
+        ],
+        poolEntries: [
+          entry('entry-math', 'math-review'),
+          entry('entry-physics', 'physics-task'),
+        ],
+      })
+    );
+
+    expect(result.primary?.task.id).toBe(asTaskId('math-review'));
+    expect(result.primary?.reason.kind).toBe('review-due');
+  });
 });

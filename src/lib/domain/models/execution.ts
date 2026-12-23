@@ -1,5 +1,7 @@
 import type { IsoDate, IsoDateTime, WorkspaceScoped } from './common';
+import type { DifficultyRating } from './hierarchy';
 import type { ActivityLogId, TaskId, WeeklyPoolEntryId } from './identifiers';
+import type { PoolEntryKind } from './planning';
 
 /** Immutable record that a task was completed. */
 export interface ActivityLog extends WorkspaceScoped {
@@ -15,4 +17,7 @@ export interface ActivityLog extends WorkspaceScoped {
   readonly topicName: string | null;
   readonly categoryName: string | null;
   readonly createdAt: IsoDateTime;
+  readonly difficultyRating?: DifficultyRating | null;
+  readonly sessionKind?: PoolEntryKind;
+  readonly bookmarkSnapshot?: string | null;
 }

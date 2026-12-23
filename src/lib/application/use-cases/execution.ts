@@ -1,4 +1,5 @@
 import { MAX_DURATION_MINUTES } from '../../domain/algorithms/focus-timer';
+import { nextReviewSchedule } from '../../domain/algorithms/spaced-repetition';
 import {
   endOfWeek,
   isWithinDateRange,
@@ -6,11 +7,12 @@ import {
 } from '../../domain/algorithms/week';
 import type { IsoDate, WeekStart } from '../../domain/models/common';
 import type { ActivityLog } from '../../domain/models/execution';
-import type { Task } from '../../domain/models/hierarchy';
+import type { DifficultyRating, Task } from '../../domain/models/hierarchy';
 import type { TaskId, WeeklyPoolEntryId, WorkspaceId } from '../../domain/models/identifiers';
 import { asActivityLogId } from '../../domain/models/identifiers';
-import type { WeeklyPoolEntry } from '../../domain/models/planning';
+import type { PoolEntryKind, WeeklyPoolEntry } from '../../domain/models/planning';
 import type { TaskStatus } from '../../domain/models/task-status';
+import type { WorkspaceWeekStart } from '../../domain/models/workspace';
 import type { ActivityLogRepository } from '../../domain/ports/activity-log-repository';
 import type { CategoryRepository } from '../../domain/ports/category-repository';
 import type { ClockPort } from '../../domain/ports/clock-port';
@@ -20,7 +22,9 @@ import type { TopicRepository } from '../../domain/ports/topic-repository';
 import type { WeeklyPoolRepository } from '../../domain/ports/weekly-pool-repository';
 import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import {
+  optionalBookmark,
   optionalNote,
+  requireDifficultyRating,
   requireIsoDate,
   requireTaskStatus,
   requireWeekStart,
@@ -45,14 +49,27 @@ export interface CompleteTaskInput {
   readonly note?: string;
   readonly durationMinutes?: number | null;
   readonly entryId?: WeeklyPoolEntryId;
+  readonly difficultyRating?: DifficultyRating | null;
+  readonly bookmarkSnapshot?: string | null;
+  readonly weekStartsOn?: WorkspaceWeekStart;
 }
 
 export async function completeTask(
   deps: ExecutionDependencies,
   input: CompleteTaskInput
 ): Promise<ActivityLog> {
-  const weekStart = requireWeekStart(input.weekStart, 'Week start');
+  const weekStart = requireWeekStart(input.weekStart, 'Week start', input.weekStartsOn);
   const completedDate = requireIsoDate(input.completedDate, 'Completed date');
+  const difficultyRating =
+    input.difficultyRating === undefined
+      ? undefined
+      : input.difficultyRating === null
+        ? null
+        : requireDifficultyRating(input.difficultyRating, 'Difficulty rating');
+  const bookmarkSnapshot =
+    input.bookmarkSnapshot === undefined
+      ? undefined
+      : optionalBookmark(input.bookmarkSnapshot, 'Bookmark snapshot');
 
   if (!isWithinDateRange(completedDate, weekStart, endOfWeek(weekStart))) {
     throw new ValidationError('Completed date must fall inside the planned week.');
@@ -88,6 +105,9 @@ export async function completeTask(
     completedDate,
     note: input.note,
     durationMinutes: input.durationMinutes,
+    difficultyRating,
+    sessionKind: entry.kind,
+    bookmarkSnapshot,
   });
 
   try {
@@ -101,13 +121,34 @@ export async function completeTask(
     throw error;
   }
 
-  const latestDoneDate = latestCompletedDate(existingLogs, completedDate);
-  await setTaskStatus(deps, {
-    workspaceId: input.workspaceId,
-    taskId: input.taskId,
-    status: 'done',
-    doneDate: latestDoneDate,
-  });
+  const isRecurring =
+    task.recurrenceRule !== null &&
+    task.recurrenceRule !== undefined &&
+    task.recurrenceRule.trim() !== '';
+
+  let latestTask = task;
+  if (!isRecurring) {
+    const latestDoneDate = latestCompletedDate(existingLogs, completedDate);
+    latestTask = await setTaskStatus(deps, {
+      workspaceId: input.workspaceId,
+      taskId: input.taskId,
+      status: 'done',
+      doneDate: latestDoneDate,
+    });
+  }
+
+  if (latestTask.srEnabled) {
+    const effectiveRating: DifficultyRating = difficultyRating ?? 'medium';
+    const schedule = nextReviewSchedule(latestTask, completedDate, effectiveRating);
+    await deps.tasks.save({
+      ...latestTask,
+      srStage: schedule.srStage,
+      srIntervalDays: schedule.srIntervalDays,
+      srDueDate: schedule.srDueDate,
+      difficulty: effectiveRating,
+      updatedAt: deps.clock.now().toISOString(),
+    });
+  }
 
   return log;
 }
@@ -152,6 +193,9 @@ async function saveCompletionLog(
     readonly completedDate: IsoDate;
     readonly note?: string | undefined;
     readonly durationMinutes?: number | null | undefined;
+    readonly difficultyRating?: DifficultyRating | null | undefined;
+    readonly sessionKind?: PoolEntryKind | undefined;
+    readonly bookmarkSnapshot?: string | null | undefined;
   }
 ): Promise<ActivityLog> {
   const topic =
@@ -177,6 +221,13 @@ async function saveCompletionLog(
     categoryName: category?.name ?? null,
     note,
     durationMinutes,
+    ...(input.difficultyRating !== undefined
+      ? { difficultyRating: input.difficultyRating }
+      : {}),
+    ...(input.sessionKind !== undefined ? { sessionKind: input.sessionKind } : {}),
+    ...(input.bookmarkSnapshot !== undefined
+      ? { bookmarkSnapshot: input.bookmarkSnapshot }
+      : {}),
     createdAt: deps.clock.now().toISOString(),
   });
 }
@@ -278,6 +329,9 @@ export interface SetWeeklyEntryStatusInput {
   readonly status: TaskStatus;
   readonly completedDate?: IsoDate;
   readonly durationMinutes?: number | null;
+  readonly difficultyRating?: DifficultyRating | null;
+  readonly bookmarkSnapshot?: string | null;
+  readonly weekStartsOn?: WorkspaceWeekStart;
 }
 
 /** Changes one occurrence's status and syncs completion logs and task lifecycle status when needed. */
@@ -307,6 +361,13 @@ export async function setWeeklyEntryStatus(
       completedDate,
       entryId: entry.id,
       ...(input.durationMinutes !== undefined ? { durationMinutes: input.durationMinutes } : {}),
+      ...(input.difficultyRating !== undefined
+        ? { difficultyRating: input.difficultyRating }
+        : {}),
+      ...(input.bookmarkSnapshot !== undefined
+        ? { bookmarkSnapshot: input.bookmarkSnapshot }
+        : {}),
+      ...(input.weekStartsOn !== undefined ? { weekStartsOn: input.weekStartsOn } : {}),
     });
     return {
       entry: { ...entry, status: 'done', completedDate },

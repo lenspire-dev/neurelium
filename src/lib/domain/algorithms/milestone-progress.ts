@@ -1,9 +1,14 @@
-import type { Milestone, MilestoneProgress, PaceStatus } from '../models/analytics';
+import type {
+  Milestone,
+  MilestoneProgress,
+  MilestoneStatus,
+  PaceStatus,
+} from '../models/analytics';
 import type { IsoDate, IsoDateTime } from '../models/common';
-import type { Category, Task, Topic } from '../models/hierarchy';
+import type { Category, Task, Topic, Weekday } from '../models/hierarchy';
 import type { TaskId } from '../models/identifiers';
 import { collectCategorySubtreeIds } from './hierarchy';
-import { clampPercentage, daysBetween, toLocalIsoDate } from './week';
+import { addDays, clampPercentage, daysBetween, isIsoDate, parseIsoDate, toLocalIsoDate } from './week';
 
 export const PACE_TOLERANCE_PERCENTAGE = 5;
 
@@ -13,6 +18,35 @@ export interface MilestoneProgressContext {
   readonly categories: readonly Category[];
   readonly topics: readonly Topic[];
   readonly tasks: readonly Task[];
+  readonly restWeekdays?: readonly Weekday[];
+  readonly holidayDates?: readonly IsoDate[];
+}
+
+/**
+ * Counts non-rest, non-holiday study days in the half-open interval `(from, to]`.
+ * When `restWeekdays` and `holidayDates` are omitted/empty, equals `Math.max(0, daysBetween(from, to))`.
+ */
+export function countStudyDays(
+  from: IsoDate,
+  to: IsoDate,
+  restWeekdays?: readonly Weekday[],
+  holidayDates?: readonly IsoDate[]
+): number {
+  const totalDays = daysBetween(from, to);
+  if (totalDays <= 0) return 0;
+
+  const restSet = new Set<Weekday>(restWeekdays ?? []);
+  const holidaySet = new Set<IsoDate>(holidayDates ?? []);
+  if (restSet.size === 0 && holidaySet.size === 0) return totalDays;
+
+  let count = 0;
+  for (let offset = 1; offset <= totalDays; offset += 1) {
+    const date = addDays(from, offset);
+    if (holidaySet.has(date)) continue;
+    if (restSet.size > 0 && restSet.has(parseIsoDate(date).getUTCDay() as Weekday)) continue;
+    count += 1;
+  }
+  return count;
 }
 
 export function calculateMilestoneProgress(
@@ -47,6 +81,10 @@ export function calculateMilestoneProgress(
       .map((task) => task.id)
   );
 
+  const missingTaskIds = scopeTasks
+    .filter((task) => !completedTaskIds.has(task.id))
+    .map((task) => task.id);
+
   const totalWeight = sumWeights(scopeTasks);
   const completedWeight = sumWeights(
     scopeTasks.filter((task) => completedTaskIds.has(task.id))
@@ -59,10 +97,30 @@ export function calculateMilestoneProgress(
           (completionPercentage / context.milestone.targetPercentage) * 100
         )
       : 0;
+
+  const effectiveStartDate = resolveStartDate(
+    context.milestone.startDate,
+    context.milestone.createdAt
+  );
   const elapsedPercentage = calculateElapsedPercentage(
-    context.milestone.createdAt,
+    effectiveStartDate,
     context.milestone.dueDate,
-    context.today
+    context.today,
+    context.restWeekdays,
+    context.holidayDates
+  );
+  const remainingStudyDays = countStudyDays(
+    context.today,
+    context.milestone.dueDate,
+    context.restWeekdays,
+    context.holidayDates
+  );
+  const derivedStatus = deriveMilestoneStatus(
+    context.milestone.status,
+    targetProgressPercentage,
+    totalWeight,
+    context.today,
+    context.milestone.dueDate
   );
 
   return {
@@ -76,21 +134,56 @@ export function calculateMilestoneProgress(
     targetPercentage: context.milestone.targetPercentage,
     elapsedPercentage,
     pace: paceFor(targetProgressPercentage, elapsedPercentage),
+    effectiveStartDate,
+    remainingStudyDays,
+    derivedStatus,
+    missingTaskIds,
   };
 }
 
-function calculateElapsedPercentage(
-  createdAt: IsoDateTime,
-  dueDate: IsoDate,
-  today: IsoDate
-): number {
+function resolveStartDate(
+  startDate: IsoDate | null | undefined,
+  createdAt: IsoDateTime
+): IsoDate {
+  if (startDate !== null && startDate !== undefined && isIsoDate(startDate)) {
+    return startDate;
+  }
   const parsed = new Date(createdAt);
-  const startDate = Number.isNaN(parsed.getTime())
-    ? createdAt.slice(0, 10)
-    : toLocalIsoDate(parsed);
-  const totalDays = daysBetween(startDate, dueDate);
-  if (totalDays <= 0) return today >= dueDate ? 100 : 0;
-  return clampPercentage((daysBetween(startDate, today) / totalDays) * 100);
+  return Number.isNaN(parsed.getTime()) ? createdAt.slice(0, 10) : toLocalIsoDate(parsed);
+}
+
+function calculateElapsedPercentage(
+  startDate: IsoDate,
+  dueDate: IsoDate,
+  today: IsoDate,
+  restWeekdays?: readonly Weekday[],
+  holidayDates?: readonly IsoDate[]
+): number {
+  const totalStudyDays = countStudyDays(startDate, dueDate, restWeekdays, holidayDates);
+  if (totalStudyDays <= 0) return today >= dueDate ? 100 : 0;
+  if (today <= startDate) return 0;
+  if (today >= dueDate) return 100;
+  const elapsedStudyDays = countStudyDays(startDate, today, restWeekdays, holidayDates);
+  return clampPercentage((elapsedStudyDays / totalStudyDays) * 100);
+}
+
+function deriveMilestoneStatus(
+  explicitStatus: MilestoneStatus | undefined,
+  targetProgressPercentage: number,
+  totalWeight: number,
+  today: IsoDate,
+  dueDate: IsoDate
+): MilestoneStatus {
+  if (explicitStatus === 'paused' || explicitStatus === 'archived') {
+    return explicitStatus;
+  }
+  if (totalWeight > 0 && targetProgressPercentage >= 100) {
+    return 'achieved';
+  }
+  if (today > dueDate) {
+    return 'missed';
+  }
+  return 'active';
 }
 
 function paceFor(completionPercentage: number, elapsedPercentage: number): PaceStatus {

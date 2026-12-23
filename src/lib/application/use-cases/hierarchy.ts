@@ -8,7 +8,14 @@ import type {
 } from '../../domain/models/identifiers';
 import type { CategoryStatus } from '../../domain/models/category-status';
 import type { CategoryColor } from '../../domain/models/category-color';
-import type { Category, Task, Topic } from '../../domain/models/hierarchy';
+import type {
+  Category,
+  DifficultyRating,
+  StudyResource,
+  Task,
+  TaskStep,
+  Topic,
+} from '../../domain/models/hierarchy';
 import { DEFAULT_TASK_STATUS, type TaskStatus } from '../../domain/models/task-status';
 import {
   asCategoryId,
@@ -22,11 +29,17 @@ import type { TaskRepository } from '../../domain/ports/task-repository';
 import type { TopicRepository } from '../../domain/ports/topic-repository';
 import { NotFoundError, ValidationError } from '../errors';
 import {
+  optionalBookmark,
   optionalCategoryColor,
   optionalCategoryStatus,
   optionalIcon,
   optionalIsoDate,
+  requireDifficultyRating,
+  requireEstimatedMinutes,
   requireNonEmpty,
+  requireRecurrenceRule,
+  requireStudyLinks,
+  requireSubtasks,
   requireTaskStatus,
   requireWeightGrade,
 } from '../validation';
@@ -218,6 +231,37 @@ export interface CreateTaskInput {
   readonly title: string;
   readonly icon?: string | null;
   readonly taskWeight: number;
+  readonly estimatedMinutes?: number | null;
+  readonly recurrenceRule?: string | null;
+  readonly srEnabled?: boolean;
+  readonly difficulty?: DifficultyRating | null;
+  readonly contextBookmark?: string | null;
+  readonly subtasks?: readonly TaskStep[];
+  readonly studyLinks?: readonly StudyResource[];
+}
+
+function normalizeOptionalEstimatedMinutes(
+  value: number | null | undefined
+): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return requireEstimatedMinutes(value, 'Estimated minutes');
+}
+
+function normalizeOptionalRecurrenceRule(
+  value: string | null | undefined
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value.trim() === '') return null;
+  return requireRecurrenceRule(value, 'Recurrence rule');
+}
+
+function normalizeOptionalDifficulty(
+  value: DifficultyRating | null | undefined
+): DifficultyRating | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return requireDifficultyRating(value, 'Task difficulty');
 }
 
 export async function createTask(
@@ -227,6 +271,20 @@ export async function createTask(
   const title = requireNonEmpty(input.title, 'Task title');
   const icon = optionalIcon(input.icon, 'Task icon');
   const taskWeight = requireWeightGrade(input.taskWeight, 'Task weight');
+  const estimatedMinutes = normalizeOptionalEstimatedMinutes(input.estimatedMinutes);
+  const recurrenceRule = normalizeOptionalRecurrenceRule(input.recurrenceRule);
+  const difficulty = normalizeOptionalDifficulty(input.difficulty);
+  const contextBookmark =
+    input.contextBookmark === undefined
+      ? undefined
+      : optionalBookmark(input.contextBookmark, 'Context bookmark');
+  const subtasks =
+    input.subtasks === undefined ? undefined : requireSubtasks(input.subtasks, 'Subtasks');
+  const studyLinks =
+    input.studyLinks === undefined
+      ? undefined
+      : requireStudyLinks(input.studyLinks, 'Study links');
+
   const topic = await deps.topics.findById(input.workspaceId, input.topicId);
   if (topic === null) throw new NotFoundError('Topic not found.');
 
@@ -241,6 +299,13 @@ export async function createTask(
     status: DEFAULT_TASK_STATUS,
     statusChangedAt: null,
     doneDate: null,
+    ...(estimatedMinutes !== undefined ? { estimatedMinutes } : {}),
+    ...(recurrenceRule !== undefined ? { recurrenceRule } : {}),
+    ...(input.srEnabled !== undefined ? { srEnabled: input.srEnabled } : {}),
+    ...(difficulty !== undefined ? { difficulty } : {}),
+    ...(contextBookmark !== undefined ? { contextBookmark } : {}),
+    ...(subtasks !== undefined ? { subtasks } : {}),
+    ...(studyLinks !== undefined ? { studyLinks } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -292,6 +357,13 @@ export interface UpdateTaskInput {
   readonly icon?: string | null;
   readonly taskWeight?: number;
   readonly topicId?: TopicId;
+  readonly estimatedMinutes?: number | null;
+  readonly recurrenceRule?: string | null;
+  readonly srEnabled?: boolean;
+  readonly difficulty?: DifficultyRating | null;
+  readonly contextBookmark?: string | null;
+  readonly subtasks?: readonly TaskStep[];
+  readonly studyLinks?: readonly StudyResource[];
 }
 
 export async function updateTask(
@@ -309,6 +381,19 @@ export async function updateTask(
     input.taskWeight === undefined
       ? existing.taskWeight
       : requireWeightGrade(input.taskWeight, 'Task weight');
+  const estimatedMinutes = normalizeOptionalEstimatedMinutes(input.estimatedMinutes);
+  const recurrenceRule = normalizeOptionalRecurrenceRule(input.recurrenceRule);
+  const difficulty = normalizeOptionalDifficulty(input.difficulty);
+  const contextBookmark =
+    input.contextBookmark === undefined
+      ? undefined
+      : optionalBookmark(input.contextBookmark, 'Context bookmark');
+  const subtasks =
+    input.subtasks === undefined ? undefined : requireSubtasks(input.subtasks, 'Subtasks');
+  const studyLinks =
+    input.studyLinks === undefined
+      ? undefined
+      : requireStudyLinks(input.studyLinks, 'Study links');
 
   let topicId = existing.topicId;
   if (input.topicId !== undefined && input.topicId !== existing.topicId) {
@@ -323,6 +408,13 @@ export async function updateTask(
     icon,
     taskWeight,
     topicId,
+    ...(estimatedMinutes !== undefined ? { estimatedMinutes } : {}),
+    ...(recurrenceRule !== undefined ? { recurrenceRule } : {}),
+    ...(input.srEnabled !== undefined ? { srEnabled: input.srEnabled } : {}),
+    ...(difficulty !== undefined ? { difficulty } : {}),
+    ...(contextBookmark !== undefined ? { contextBookmark } : {}),
+    ...(subtasks !== undefined ? { subtasks } : {}),
+    ...(studyLinks !== undefined ? { studyLinks } : {}),
     updatedAt: deps.clock.now().toISOString(),
   });
 }

@@ -6,6 +6,10 @@
   import PageHeader from '#lib/components/page-header.svelte';
   import WeekShell from '#lib/components/week-shell.svelte';
   import StreakCalendar from '#lib/components/streak-calendar.svelte';
+  import ExamSimulatorCard from '#lib/components/exam-simulator-card.svelte';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import { buildMilestonesIcs, buildWeeklyMarkdownSummary } from '#lib/presentation/export-ics.js';
+  import { resolveEstimatedMinutes } from '#lib/domain/algorithms/capacity.js';
   import { CATEGORY_COLOR_META, buildCategoryColorMap } from '#lib/presentation/category-color.js';
   import {
     categoryBalance,
@@ -16,7 +20,7 @@
   } from '#lib/presentation/dashboard.js';
   import { startOfWeek } from '#lib/domain/algorithms/week.js';
   import { formatPercent, formatTimestamp } from '#lib/presentation/format.js';
-  import { ArrowRight, Flame, NotebookPen, Timer, Trophy, Users } from '@lucide/svelte';
+  import { ArrowRight, Calendar, FileText, Flame, NotebookPen, Timer, Trophy, Users } from '@lucide/svelte';
 
   let thisWeek = $derived(startOfWeek(app.today));
 
@@ -44,6 +48,57 @@
   );
   let colors = $derived(buildCategoryColorMap(app.categories));
 
+  let nearestMilestone = $derived.by(() => {
+    const active = app.milestones
+      .filter((m) => m.dueDate >= app.today && m.status !== 'achieved' && m.status !== 'archived')
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const target = active[0];
+    if (target === undefined) return null;
+    const progressItem = app.milestoneProgress.find((p) => p.milestoneId === target.id);
+    const missingIds = progressItem?.missingTaskIds ?? [];
+    const missingTasks = app.tasks.filter((task) => missingIds.includes(task.id));
+    const remainingMinutes = missingTasks.reduce(
+      (sum, task) => sum + resolveEstimatedMinutes(task),
+      0
+    );
+    return {
+      title: target.title,
+      dueDate: target.dueDate,
+      remainingTasksCount: missingTasks.length,
+      remainingMinutes
+    };
+  });
+
+  function downloadTextFile(filename: string, content: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportIcs() {
+    const ics = buildMilestonesIcs(app.milestones, app.tasks, app.weekEntries);
+    downloadTextFile(`neurelium-${thisWeek}.ics`, ics, 'text/calendar;charset=utf-8');
+  }
+
+  function exportWeeklyMarkdown() {
+    const completedTitles = pool
+      .filter((item) => item.entry.status === 'done')
+      .map((item) => item.task.title);
+    const md = buildWeeklyMarkdownSummary({
+      weekStart: thisWeek,
+      completedCount: completedTitles.length,
+      totalCount: pool.length,
+      focusMinutes: focusTotal,
+      streak: streak.current,
+      completedTitles
+    });
+    downloadTextFile(`neurelium-hafta-${thisWeek}.md`, md, 'text/markdown;charset=utf-8');
+  }
+
   async function openLearnerWorkspace(workspaceId: string) {
     if (app.workspace?.id !== workspaceId) {
       await app.selectWorkspace(workspaceId);
@@ -55,7 +110,29 @@
 <svelte:head><title>{t('nav.dashboard')} · Neurelium</title></svelte:head>
 
 <div class="space-y-4">
-  <PageHeader title={t('nav.dashboard')} />
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <PageHeader title={t('nav.dashboard')} />
+    <div class="flex items-center gap-1.5">
+      <Button type="button" variant="outline" size="sm" class="h-8 rounded-xl text-xs" onclick={exportIcs}>
+        <Calendar class="size-3.5" aria-hidden="true" />
+        {t('v3.exportIcs')}
+      </Button>
+      <Button type="button" variant="outline" size="sm" class="h-8 rounded-xl text-xs" onclick={exportWeeklyMarkdown}>
+        <FileText class="size-3.5" aria-hidden="true" />
+        {t('v3.exportMarkdown')}
+      </Button>
+    </div>
+  </div>
+
+  {#if nearestMilestone !== null}
+    <ExamSimulatorCard
+      milestoneTitle={nearestMilestone.title}
+      dueDate={nearestMilestone.dueDate}
+      remainingTasksCount={nearestMilestone.remainingTasksCount}
+      remainingMinutes={nearestMilestone.remainingMinutes}
+      currentDailyMinutes={Math.max(30, Math.round(focusTotal / 7) || (app.workspace?.dailyCapacityWeekday ?? 90))}
+    />
+  {/if}
 
   <div class="grid gap-4 lg:grid-cols-2">
     <section class="flex items-center gap-4 surface p-4" aria-label={t('plan.progress')}>

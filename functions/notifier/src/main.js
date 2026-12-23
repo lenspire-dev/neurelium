@@ -83,12 +83,23 @@ async function computeWorkspaceMetrics(tables, workspace, todayIso) {
     Query.equal('weekStart', weekStart)
   ]);
   if (entries.length === 0) {
-    return { pace: null, streak: { current: 0, longest: 0, todayMet: true } };
+    return {
+      pace: null,
+      streak: { current: 0, longest: 0, todayMet: true },
+      dueReviewCount: 0
+    };
   }
 
   const tasks = await listAllRows(tables, TABLES.tasks, [
     Query.equal('workspaceId', workspace.$id)
   ]);
+  const dueReviewCount = tasks.filter(
+    (task) =>
+      task.srEnabled === true &&
+      typeof task.srDueDate === 'string' &&
+      task.srDueDate !== '' &&
+      task.srDueDate <= todayIso
+  ).length;
   const weightByTask = new Map(
     tasks.map((task) => [task.$id, typeof task.taskWeight === 'number' ? task.taskWeight : 2])
   );
@@ -163,7 +174,8 @@ async function computeWorkspaceMetrics(tables, workspace, todayIso) {
 
   return {
     pace,
-    streak: { current, longest: current, todayMet: onTrack }
+    streak: { current, longest: current, todayMet: onTrack },
+    dueReviewCount
   };
 }
 
@@ -318,7 +330,8 @@ async function handleScheduleTrigger({ tables, teams, users, now, logError }) {
         pace: metrics.pace,
         streak: metrics.streak,
         isSunday: local.dayOfWeek === 0,
-        now
+        now,
+        dueReviewCount: metrics.dueReviewCount ?? 0
       });
       pendingNotifications.push(...built);
     }

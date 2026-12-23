@@ -6,6 +6,8 @@ export type MilestoneScope =
   | { readonly kind: 'category'; readonly categoryId: CategoryId }
   | { readonly kind: 'topic'; readonly topicId: TopicId };
 
+export type MilestoneStatus = 'active' | 'achieved' | 'missed' | 'paused' | 'archived';
+
 /** Long-term goal. Progress is weighted by task weight, never raw task count. */
 export interface Milestone extends WorkspaceScoped, Timestamps {
   readonly id: MilestoneId;
@@ -14,6 +16,8 @@ export interface Milestone extends WorkspaceScoped, Timestamps {
   /** Target completion of the scope, between 0 and 100. */
   readonly targetPercentage: number;
   readonly dueDate: IsoDate;
+  readonly startDate?: IsoDate | null;
+  readonly status?: MilestoneStatus;
 }
 
 export type PaceStatus = 'ahead' | 'on-track' | 'behind';
@@ -39,6 +43,19 @@ export interface MilestoneProgress {
   readonly targetPercentage: number;
   readonly elapsedPercentage: number;
   readonly pace: PaceStatus;
+  readonly effectiveStartDate?: IsoDate;
+  readonly remainingStudyDays?: number;
+  readonly derivedStatus?: MilestoneStatus;
+  readonly missingTaskIds?: readonly TaskId[];
+}
+
+export type RecommendationStrategy = 'balanced' | 'deadline' | 'focus-category';
+
+export interface RecommendationOptions {
+  readonly strategy?: RecommendationStrategy;
+  readonly focusCategoryId?: CategoryId | null;
+  readonly lowEnergyMode?: boolean;
+  readonly maxMinutesAvailable?: number | null;
 }
 
 export interface StudyRecommendation {
@@ -53,7 +70,14 @@ export interface StudyRecommendation {
 }
 
 export interface RecommendationReason {
-  readonly kind: 'rebalance' | 'fresh-week' | 'remaining';
+  readonly kind:
+    | 'rebalance'
+    | 'fresh-week'
+    | 'remaining'
+    | 'deadline'
+    | 'review-due'
+    | 'focus-category'
+    | 'low-energy';
   readonly importance: 'high' | 'moderate' | 'low';
   readonly completedWeight: number;
   readonly remainingWeight: number;

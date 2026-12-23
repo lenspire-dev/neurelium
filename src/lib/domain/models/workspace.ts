@@ -1,6 +1,7 @@
-import type { Timestamps } from './common';
+import type { IsoDate, Timestamps } from './common';
 import type { CategoryOverrideMode } from './category-status';
-import type { UserId, WorkspaceId } from './identifiers';
+import type { Weekday } from './hierarchy';
+import type { TopicId, UserId, WorkspaceId } from './identifiers';
 
 export type WorkspaceWeekStart = 'monday' | 'sunday';
 
@@ -16,4 +17,12 @@ export interface Workspace extends Timestamps {
   readonly categoryOverrideMode?: CategoryOverrideMode;
   /** Share of the weekly pool (by weight) expected per day, 1-100. */
   readonly dailyTargetPercent?: number;
+  readonly dailyCapacityWeekday?: number | null;
+  readonly dailyCapacityWeekend?: number | null;
+  readonly restDays?: readonly Weekday[];
+  readonly holidayDates?: readonly IsoDate[];
+  readonly frozenDates?: readonly IsoDate[];
+  readonly streakFreezesRemaining?: number | null;
+  readonly inboxTopicId?: TopicId | null;
+  readonly simpleMode?: boolean;
 }

@@ -14,6 +14,8 @@
     missed: 'bg-destructive/30',
     pending: 'bg-shell/50',
     skip: 'ring-1 ring-inset ring-border',
+    rest: 'bg-primary/20',
+    frozen: 'bg-sky-500/30',
     future: 'border border-dashed border-border'
   };
   const LEGEND: readonly CalendarOutcome[] = ['met', 'missed', 'pending', 'skip'];

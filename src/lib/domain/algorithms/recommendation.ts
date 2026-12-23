@@ -1,4 +1,6 @@
 import type {
+  Milestone,
+  RecommendationOptions,
   RecommendationReason,
   RecommendationResult,
   StudyRecommendation,
@@ -8,6 +10,9 @@ import type { ActivityLog } from '../models/execution';
 import type { Category, Task, Topic } from '../models/hierarchy';
 import type { CategoryId, TaskId } from '../models/identifiers';
 import type { WeeklyPoolEntry } from '../models/planning';
+import { isLowEnergyTask, resolveEstimatedMinutes } from './capacity';
+import { collectCategorySubtreeIds } from './hierarchy';
+import { isReviewDue } from './spaced-repetition';
 import { daysBetween, isWithinDateRange } from './week';
 
 export interface RecommendationContext {
@@ -18,6 +23,8 @@ export interface RecommendationContext {
   readonly topics: readonly Topic[];
   readonly categories: readonly Category[];
   readonly activityLogs: readonly ActivityLog[];
+  readonly milestones?: readonly Milestone[];
+  readonly options?: RecommendationOptions;
 }
 
 const DEFAULT_LIMIT = 3;
@@ -32,10 +39,20 @@ export function recencyWeight(daysAgo: number): number {
   return RECENCY_WEIGHTS[daysAgo] ?? 0;
 }
 const IMPORTANCE_FACTOR = 2;
+const FOCUS_CATEGORY_MULTIPLIER = 2.5;
+const DEADLINE_STRATEGY_WEIGHT = 2.0; // up to 3x total (1 + 2.0 * 1)
+const BALANCED_DEADLINE_WEIGHT = 0.35;
+const REVIEW_DUE_MULTIPLIER = 1.4;
+const PLANNED_DUE_MULTIPLIER = 1.25;
+
+interface CandidateTask {
+  readonly task: Task;
+  readonly entry: WeeklyPoolEntry;
+}
 
 interface CandidateCategory {
   readonly category: Category;
-  readonly tasks: Task[];
+  readonly items: CandidateTask[];
   readonly completedWeight: number;
   remainingWeight: number;
 }
@@ -46,6 +63,11 @@ interface Focus {
   readonly when: 'today' | 'yesterday' | 'recently';
 }
 
+interface MilestoneUrgencyInfo {
+  readonly urgency: number;
+  readonly title: string;
+}
+
 export function recommendStudyTasks(
   context: RecommendationContext,
   limit = DEFAULT_LIMIT
@@ -53,9 +75,35 @@ export function recommendStudyTasks(
   const maxResults = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : DEFAULT_LIMIT;
   if (maxResults === 0) return { primary: null, alternatives: [] };
 
+  const options = context.options;
+  const strategy = options?.strategy ?? 'balanced';
+  const lowEnergyMode = options?.lowEnergyMode === true;
+  const maxMinutesAvailable =
+    options?.maxMinutesAvailable !== null &&
+    options?.maxMinutesAvailable !== undefined &&
+    Number.isFinite(options.maxMinutesAvailable) &&
+    options.maxMinutesAvailable > 0
+      ? options.maxMinutesAvailable
+      : null;
+
   const categoryById = new Map(context.categories.map((category) => [category.id, category]));
   const topicById = new Map(context.topics.map((topic) => [topic.id, topic]));
   const taskById = new Map(context.tasks.map((task) => [task.id, task]));
+
+  const focusSubtreeIds =
+    strategy === 'focus-category' &&
+    options?.focusCategoryId !== null &&
+    options?.focusCategoryId !== undefined
+      ? collectCategorySubtreeIds(options.focusCategoryId, context.categories)
+      : null;
+
+  const urgencyByTaskId = computeMilestoneUrgencyByTask(
+    context.milestones ?? [],
+    context.today,
+    context.categories,
+    context.topics,
+    context.tasks
+  );
 
   const weekLogs = context.activityLogs.filter((log) =>
     isWithinDateRange(log.completedDate, context.weekStart, context.today)
@@ -96,6 +144,11 @@ export function recommendStudyTasks(
 
     const task = taskById.get(entry.taskId);
     if (task === undefined) continue;
+    if (lowEnergyMode && !isLowEnergyTask(task)) continue;
+    if (maxMinutesAvailable !== null && resolveEstimatedMinutes(task) > maxMinutesAvailable) {
+      continue;
+    }
+
     const topic = topicById.get(task.topicId);
     if (topic === undefined) continue;
     const category = categoryById.get(topic.categoryId);
@@ -104,11 +157,11 @@ export function recommendStudyTasks(
     remainingTaskIds.add(task.id);
     const candidate = candidateByCategory.get(category.id) ?? {
       category,
-      tasks: [],
+      items: [],
       completedWeight: activityByCategory.get(category.id) ?? 0,
       remainingWeight: 0,
     };
-    candidate.tasks.push(task);
+    candidate.items.push({ task, entry });
     candidate.remainingWeight += task.taskWeight;
     candidateByCategory.set(category.id, candidate);
   }
@@ -137,12 +190,44 @@ export function recommendStudyTasks(
       const focusShare = share(candidate.completedWeight, totalCompletedWeight);
       const categoryFactor =
         1 + IMPORTANCE_FACTOR * importanceShare + remainingShare - focusShare;
+      const inFocusCategory = focusSubtreeIds?.has(candidate.category.id) ?? false;
 
-      return candidate.tasks.map((task) => ({
-        task,
-        score: task.taskWeight * categoryFactor,
-        candidate,
-      }));
+      return candidate.items.map(({ task, entry }) => {
+        let score = task.taskWeight * categoryFactor;
+
+        const urgencyInfo = urgencyByTaskId.get(task.id) ?? null;
+        if (urgencyInfo !== null && urgencyInfo.urgency > 0) {
+          const boostWeight =
+            strategy === 'deadline' ? DEADLINE_STRATEGY_WEIGHT : BALANCED_DEADLINE_WEIGHT;
+          score *= 1 + boostWeight * urgencyInfo.urgency;
+        }
+
+        if (inFocusCategory) {
+          score *= FOCUS_CATEGORY_MULTIPLIER;
+        }
+
+        const reviewDue = entry.kind === 'review' || isReviewDue(task, context.today);
+        if (reviewDue) {
+          score *= REVIEW_DUE_MULTIPLIER;
+        }
+
+        const plannedDue =
+          entry.plannedDate !== null &&
+          entry.plannedDate !== undefined &&
+          entry.plannedDate <= context.today;
+        if (plannedDue) {
+          score *= PLANNED_DUE_MULTIPLIER;
+        }
+
+        return {
+          task,
+          score,
+          candidate,
+          urgencyInfo,
+          inFocusCategory,
+          reviewDue,
+        };
+      });
     })
     .sort(
       (a, b) =>
@@ -152,35 +237,90 @@ export function recommendStudyTasks(
     )
     .slice(0, maxResults);
 
-  const recommendations: StudyRecommendation[] = ranked.map(({ task, score, candidate }) => ({
-    task,
-    topic: topicById.get(task.topicId) as Topic,
-    category: candidate.category,
-    score,
-    reason: reasonFor({
-      category: candidate.category,
-      completedWeight: candidate.completedWeight,
-      remainingWeight: candidate.remainingWeight,
-      focus: contrastFor(candidate.category),
-      totalCompletedWeight,
-      totalImportance: averageImportance,
-      candidateCount: candidates.length
-    }),
-    explanation: explain({
-      category: candidate.category,
-      completedWeight: candidate.completedWeight,
-      remainingWeight: candidate.remainingWeight,
-      focus: contrastFor(candidate.category),
-      totalCompletedWeight,
-      totalImportance: averageImportance,
-      candidateCount: candidates.length,
-    }),
-  }));
+  const recommendations: StudyRecommendation[] = ranked.map(
+    ({ task, score, candidate, urgencyInfo, inFocusCategory, reviewDue }) => {
+      const baseInput = {
+        category: candidate.category,
+        completedWeight: candidate.completedWeight,
+        remainingWeight: candidate.remainingWeight,
+        focus: contrastFor(candidate.category),
+        totalCompletedWeight,
+        totalImportance: averageImportance,
+        candidateCount: candidates.length,
+        lowEnergyMode,
+        reviewDue,
+        inFocusCategory,
+        deadlineMilestoneTitle:
+          strategy === 'deadline' && urgencyInfo !== null ? urgencyInfo.title : null,
+      };
+      return {
+        task,
+        topic: topicById.get(task.topicId) as Topic,
+        category: candidate.category,
+        score,
+        reason: reasonFor(baseInput),
+        explanation: explain(baseInput),
+      };
+    }
+  );
 
   return {
     primary: recommendations[0] ?? null,
     alternatives: recommendations.slice(1),
   };
+}
+
+function computeMilestoneUrgencyByTask(
+  milestones: readonly Milestone[],
+  today: string,
+  categories: readonly Category[],
+  topics: readonly Topic[],
+  tasks: readonly Task[]
+): Map<TaskId, MilestoneUrgencyInfo> {
+  const result = new Map<TaskId, MilestoneUrgencyInfo>();
+  if (milestones.length === 0) return result;
+
+  for (const milestone of milestones) {
+    if (
+      milestone.status === 'achieved' ||
+      milestone.status === 'paused' ||
+      milestone.status === 'archived'
+    ) {
+      continue;
+    }
+
+    const daysLeft = daysBetween(today, milestone.dueDate);
+    if (daysLeft > 14) continue;
+
+    const urgency = Math.min(1, Math.max(0.2, 1 - Math.max(0, daysLeft) / 15));
+
+    const scopeCategoryIds =
+      milestone.scope.kind === 'category'
+        ? collectCategorySubtreeIds(milestone.scope.categoryId, categories)
+        : null;
+
+    const scopeTopicIds = new Set(
+      topics
+        .filter((topic) =>
+          scopeCategoryIds === null
+            ? milestone.scope.kind === 'topic' && topic.id === milestone.scope.topicId
+            : scopeCategoryIds.has(topic.categoryId)
+        )
+        .map((topic) => topic.id)
+    );
+
+    for (const task of tasks) {
+      if (!scopeTopicIds.has(task.topicId) || task.status === 'done' || task.status === 'skipped') {
+        continue;
+      }
+      const existing = result.get(task.id);
+      if (existing === undefined || urgency > existing.urgency) {
+        result.set(task.id, { urgency, title: milestone.title });
+      }
+    }
+  }
+
+  return result;
 }
 
 function categoryForLog(
@@ -246,7 +386,7 @@ function share(value: number, total: number): number {
   return total > 0 ? value / total : 0;
 }
 
-function explain(input: {
+interface ReasonInput {
   category: Category;
   completedWeight: number;
   remainingWeight: number;
@@ -254,12 +394,34 @@ function explain(input: {
   totalCompletedWeight: number;
   totalImportance: number;
   candidateCount: number;
-}): string {
+  lowEnergyMode: boolean;
+  reviewDue: boolean;
+  inFocusCategory: boolean;
+  deadlineMilestoneTitle: string | null;
+}
+
+function explain(input: ReasonInput): string {
   const importance = importanceLabel(
     input.category.importanceWeight,
     input.totalImportance,
     input.candidateCount
   );
+
+  if (input.lowEnergyMode) {
+    return `Suggested as a quick, low-resistance win in ${input.category.name} for low-energy mode.`;
+  }
+
+  if (input.reviewDue) {
+    return `Suggested because a spaced repetition review is due in ${input.category.name}.`;
+  }
+
+  if (input.inFocusCategory) {
+    return `Suggested because ${input.category.name} is your active focus category.`;
+  }
+
+  if (input.deadlineMilestoneTitle !== null) {
+    return `Suggested because ${input.category.name} contributes to the upcoming milestone "${input.deadlineMilestoneTitle}".`;
+  }
 
   if (
     input.totalCompletedWeight > 0 &&
@@ -280,20 +442,61 @@ function explain(input: {
   return `Suggested because ${input.category.name} has ${importance} importance and ${formatNumber(input.remainingWeight)} weight remaining this week (${formatNumber(input.completedWeight)} completed).`;
 }
 
-function reasonFor(input: {
-  category: Category;
-  completedWeight: number;
-  remainingWeight: number;
-  focus: Focus | null;
-  totalCompletedWeight: number;
-  totalImportance: number;
-  candidateCount: number;
-}): RecommendationReason {
+function reasonFor(input: ReasonInput): RecommendationReason {
   const importance = importanceLabel(
     input.category.importanceWeight,
     input.totalImportance,
     input.candidateCount
   );
+
+  if (input.lowEnergyMode) {
+    return {
+      kind: 'low-energy',
+      importance,
+      completedWeight: input.completedWeight,
+      remainingWeight: input.remainingWeight,
+      focusCategoryName: null,
+      focusWhen: null,
+      focusWeight: 0,
+    };
+  }
+
+  if (input.reviewDue) {
+    return {
+      kind: 'review-due',
+      importance,
+      completedWeight: input.completedWeight,
+      remainingWeight: input.remainingWeight,
+      focusCategoryName: null,
+      focusWhen: null,
+      focusWeight: 0,
+    };
+  }
+
+  if (input.inFocusCategory) {
+    return {
+      kind: 'focus-category',
+      importance,
+      completedWeight: input.completedWeight,
+      remainingWeight: input.remainingWeight,
+      focusCategoryName: input.category.name,
+      focusWhen: null,
+      focusWeight: 0,
+    };
+  }
+
+  if (input.deadlineMilestoneTitle !== null) {
+    return {
+      kind: 'deadline',
+      importance,
+      completedWeight: input.completedWeight,
+      remainingWeight: input.remainingWeight,
+      focusCategoryName: null,
+      focusWhen: null,
+      focusWeight: 0,
+    };
+  }
+
   const rebalance =
     input.totalCompletedWeight > 0 &&
     input.focus !== null &&

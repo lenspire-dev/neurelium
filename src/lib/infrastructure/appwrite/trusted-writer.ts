@@ -4,7 +4,13 @@ import type { TaskStatus } from '../../domain/models/task-status';
 import type { Workspace } from '../../domain/models/workspace';
 import type { WorkspaceRole } from '../../domain/models/workspace-member';
 import { FunctionError } from './errors';
-import { workspaceToData, type RowData, type StoredRow } from './mappers';
+import {
+  workspaceToData,
+  type DifficultyRating,
+  type RowData,
+  type StoredRow,
+  type StoredSubtask
+} from './mappers';
 
 interface FunctionResult extends Partial<PlanInfo> {
   readonly ok?: boolean;
@@ -69,6 +75,27 @@ export interface RecordTaskProgressInput {
   readonly taskId: string;
   readonly status: TaskStatus;
   readonly doneDate: string | null;
+  readonly srStage?: number | null;
+  readonly srIntervalDays?: number | null;
+  readonly srDueDate?: string | null;
+  readonly difficulty?: DifficultyRating | null;
+  readonly contextBookmark?: string | null;
+  readonly subtasks?: readonly StoredSubtask[] | string | null;
+}
+
+export interface WorkspaceUpdatePayload {
+  readonly name?: string;
+  readonly weekStartsOn?: Workspace['weekStartsOn'];
+  readonly categoryOverrideMode?: Workspace['categoryOverrideMode'];
+  readonly dailyTargetPercent?: number;
+  readonly dailyCapacityWeekday?: number | null;
+  readonly dailyCapacityWeekend?: number | null;
+  readonly restDays?: readonly number[] | string | null;
+  readonly holidayDates?: readonly string[] | string | null;
+  readonly frozenDates?: readonly string[] | string | null;
+  readonly streakFreezesRemaining?: number | null;
+  readonly inboxTopicId?: string | null;
+  readonly simpleMode?: boolean | null;
 }
 
 export interface MemberInviter {
@@ -97,17 +124,30 @@ export class AppwriteTrustedWriter implements WorkspaceWriter, MemberManager {
 
   async createWorkspace(workspace: Workspace): Promise<StoredRow> {
     const full = workspaceToData(workspace);
+    const ws = workspace as Workspace & WorkspaceUpdatePayload;
+    const data: Record<string, unknown> = {
+      name: full.name,
+      weekStartsOn: full.weekStartsOn,
+      categoryOverrideMode: full.categoryOverrideMode,
+      dailyTargetPercent: full.dailyTargetPercent,
+      createdAt: full.createdAt,
+      updatedAt: full.updatedAt
+    };
+    if (ws.dailyCapacityWeekday !== undefined) data.dailyCapacityWeekday = full.dailyCapacityWeekday;
+    if (ws.dailyCapacityWeekend !== undefined) data.dailyCapacityWeekend = full.dailyCapacityWeekend;
+    if (ws.restDays !== undefined) data.restDays = full.restDays;
+    if (ws.holidayDates !== undefined) data.holidayDates = full.holidayDates;
+    if (ws.frozenDates !== undefined) data.frozenDates = full.frozenDates;
+    if (ws.streakFreezesRemaining !== undefined) {
+      data.streakFreezesRemaining = full.streakFreezesRemaining;
+    }
+    if (ws.inboxTopicId !== undefined) data.inboxTopicId = full.inboxTopicId;
+    if (ws.simpleMode !== undefined) data.simpleMode = full.simpleMode;
+
     const result = await this.execute({
       action: 'createWorkspace',
       workspaceId: workspace.id,
-      data: {
-        name: full.name,
-        weekStartsOn: full.weekStartsOn,
-        categoryOverrideMode: full.categoryOverrideMode,
-        dailyTargetPercent: full.dailyTargetPercent,
-        createdAt: full.createdAt,
-        updatedAt: full.updatedAt
-      }
+      data
     });
     if (result.row === undefined) {
       throw new Error('Server function did not return the created workspace.');
@@ -117,15 +157,28 @@ export class AppwriteTrustedWriter implements WorkspaceWriter, MemberManager {
 
   async updateWorkspace(workspace: Workspace): Promise<StoredRow> {
     const full = workspaceToData(workspace);
+    const ws = workspace as Workspace & WorkspaceUpdatePayload;
+    const data: Record<string, unknown> = {
+      name: full.name,
+      weekStartsOn: full.weekStartsOn,
+      categoryOverrideMode: full.categoryOverrideMode,
+      dailyTargetPercent: full.dailyTargetPercent
+    };
+    if (ws.dailyCapacityWeekday !== undefined) data.dailyCapacityWeekday = full.dailyCapacityWeekday;
+    if (ws.dailyCapacityWeekend !== undefined) data.dailyCapacityWeekend = full.dailyCapacityWeekend;
+    if (ws.restDays !== undefined) data.restDays = full.restDays;
+    if (ws.holidayDates !== undefined) data.holidayDates = full.holidayDates;
+    if (ws.frozenDates !== undefined) data.frozenDates = full.frozenDates;
+    if (ws.streakFreezesRemaining !== undefined) {
+      data.streakFreezesRemaining = full.streakFreezesRemaining;
+    }
+    if (ws.inboxTopicId !== undefined) data.inboxTopicId = full.inboxTopicId;
+    if (ws.simpleMode !== undefined) data.simpleMode = full.simpleMode;
+
     const result = await this.execute({
       action: 'updateWorkspace',
       workspaceId: workspace.id,
-      data: {
-        name: full.name,
-        weekStartsOn: full.weekStartsOn,
-        categoryOverrideMode: full.categoryOverrideMode,
-        dailyTargetPercent: full.dailyTargetPercent
-      }
+      data
     });
     if (result.row === undefined) {
       throw new Error('Server function did not return the updated workspace.');
@@ -209,13 +262,26 @@ export class AppwriteTrustedWriter implements WorkspaceWriter, MemberManager {
   }
 
   async recordTaskProgress(input: RecordTaskProgressInput): Promise<StoredRow> {
-    const result = await this.execute({
+    const payload: Record<string, unknown> = {
       action: 'recordTaskProgress',
       workspaceId: input.workspaceId,
       taskId: input.taskId,
       status: input.status,
       doneDate: input.doneDate
-    });
+    };
+    if (input.srStage !== undefined) payload.srStage = input.srStage;
+    if (input.srIntervalDays !== undefined) payload.srIntervalDays = input.srIntervalDays;
+    if (input.srDueDate !== undefined) payload.srDueDate = input.srDueDate;
+    if (input.difficulty !== undefined) payload.difficulty = input.difficulty;
+    if (input.contextBookmark !== undefined) payload.contextBookmark = input.contextBookmark;
+    if (input.subtasks !== undefined) {
+      payload.subtasks =
+        input.subtasks === null || typeof input.subtasks === 'string'
+          ? input.subtasks
+          : JSON.stringify(input.subtasks);
+    }
+
+    const result = await this.execute(payload);
     if (result.row === undefined) {
       throw new Error('Server function did not return the updated task.');
     }

@@ -136,6 +136,14 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       { key: 'weekStartsOn', type: 'varchar', size: 16, required: false },
       { key: 'categoryOverrideMode', type: 'varchar', size: 16, required: false },
       { key: 'dailyTargetPercent', type: 'integer', required: false },
+      { key: 'dailyCapacityWeekday', type: 'integer', required: false, min: 15, max: 1440 },
+      { key: 'dailyCapacityWeekend', type: 'integer', required: false, min: 0, max: 1440 },
+      { key: 'restDays', type: 'varchar', size: 32, required: false },
+      { key: 'holidayDates', type: 'text', required: false },
+      { key: 'frozenDates', type: 'text', required: false },
+      { key: 'streakFreezesRemaining', type: 'integer', required: false, min: 0, max: 10 },
+      optionalId('inboxTopicId'),
+      { key: 'simpleMode', type: 'boolean', required: false },
       timestamp('createdAt'),
       timestamp('updatedAt')
     ],
@@ -189,6 +197,16 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       { key: 'status', type: 'varchar', size: 16, required: false },
       optionalTimestamp('statusChangedAt'),
       optionalDate('doneDate'),
+      { key: 'estimatedMinutes', type: 'integer', required: false, min: 1, max: 1440 },
+      { key: 'recurrenceRule', type: 'varchar', size: 128, required: false },
+      { key: 'srEnabled', type: 'boolean', required: false },
+      { key: 'srStage', type: 'integer', required: false, min: 0, max: 100 },
+      { key: 'srIntervalDays', type: 'integer', required: false, min: 0, max: 3650 },
+      optionalDate('srDueDate'),
+      { key: 'difficulty', type: 'varchar', size: 16, required: false },
+      { key: 'contextBookmark', type: 'varchar', size: 512, required: false },
+      { key: 'subtasks', type: 'text', required: false },
+      { key: 'studyLinks', type: 'text', required: false },
       timestamp('createdAt'),
       timestamp('updatedAt')
     ],
@@ -196,7 +214,8 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       keyIndex('idx_workspace', 'workspaceId'),
       keyIndex('idx_topic', 'topicId'),
       keyIndex('idx_workspace_topic', 'workspaceId', 'topicId'),
-      keyIndex('idx_workspace_status', 'workspaceId', 'status')
+      keyIndex('idx_workspace_status', 'workspaceId', 'status'),
+      keyIndex('idx_workspace_sr_due', 'workspaceId', 'srDueDate')
     ]
   },
   {
@@ -208,12 +227,15 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       date('weekStart'),
       { key: 'status', type: 'varchar', size: 16, required: false },
       optionalDate('completedDate'),
+      optionalDate('plannedDate'),
+      { key: 'kind', type: 'varchar', size: 16, required: false },
       timestamp('createdAt')
     ],
     indexes: [
       keyIndex('idx_workspace_week', 'workspaceId', 'weekStart'),
       keyIndex('idx_task', 'taskId'),
-      keyIndex('idx_workspace_task', 'workspaceId', 'taskId')
+      keyIndex('idx_workspace_task', 'workspaceId', 'taskId'),
+      keyIndex('idx_workspace_planned', 'workspaceId', 'plannedDate')
     ]
   },
   {
@@ -226,6 +248,9 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       date('completedDate'),
       { key: 'durationMinutes', type: 'integer', required: false, min: 1, max: 1440 },
       note('note'),
+      { key: 'difficultyRating', type: 'varchar', size: 16, required: false },
+      { key: 'sessionKind', type: 'varchar', size: 16, required: false },
+      { key: 'bookmarkSnapshot', type: 'varchar', size: 512, required: false },
       name('taskName', false),
       name('topicName', false),
       name('categoryName', false),
@@ -270,12 +295,15 @@ export const APPWRITE_SCHEMA: readonly AppwriteTableDefinition[] = [
       id('scopeId'),
       number('targetPercentage'),
       date('dueDate'),
+      optionalDate('startDate'),
+      { key: 'status', type: 'varchar', size: 16, required: false },
       timestamp('createdAt'),
       timestamp('updatedAt')
     ],
     indexes: [
       keyIndex('idx_workspace', 'workspaceId'),
-      keyIndex('idx_workspace_due', 'workspaceId', 'dueDate')
+      keyIndex('idx_workspace_due', 'workspaceId', 'dueDate'),
+      keyIndex('idx_workspace_status', 'workspaceId', 'status')
     ]
   },
   {

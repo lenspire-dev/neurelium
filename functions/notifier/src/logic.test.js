@@ -5,7 +5,9 @@ import {
   buildNotifications,
   canSendLearnerActivity,
   getLocalParts,
+  isRestOrFrozenDay,
   LEARNER_ACTIVITY_THROTTLE_MS,
+  NOTIFICATION_TYPES,
   shouldSendEvening
 } from './logic.js';
 
@@ -288,5 +290,86 @@ describe('buildNotifications', () => {
       now: '2026-12-27T17:05:00Z'
     });
     expect(result.map((item) => item.type)).toEqual(['behind', 'week_close']);
+  });
+
+  test('includes spaced_repetition and daily_checkin in NOTIFICATION_TYPES', () => {
+    expect(NOTIFICATION_TYPES).toContain('spaced_repetition');
+    expect(NOTIFICATION_TYPES).toContain('daily_checkin');
+  });
+
+  test('suppresses behind and streak notifications on restDays and frozenDates', () => {
+    // 2026-12-21 is Monday (dayOfWeek === 1)
+    expect(isRestOrFrozenDay({ restDays: JSON.stringify([1]) }, '2026-12-21', 1)).toBe(true);
+    expect(isRestOrFrozenDay({ frozenDates: JSON.stringify(['2026-12-21']) }, '2026-12-21', 1)).toBe(
+      true
+    );
+    expect(isRestOrFrozenDay({ restDays: [0] }, '2026-12-21', 1)).toBe(false);
+
+    const onRestDay = buildNotifications({
+      subscription: BASE_SUB,
+      user: { $id: 'user-1', role: 'learner' },
+      workspace: { ...WORKSPACE, restDays: JSON.stringify([1]) },
+      pace: behindPace,
+      streak: { current: 5, longest: 8 },
+      isSunday: false,
+      now
+    });
+    expect(onRestDay).toEqual([]);
+
+    const onFrozenDay = buildNotifications({
+      subscription: BASE_SUB,
+      user: { $id: 'user-1', role: 'learner' },
+      workspace: { ...WORKSPACE, frozenDates: ['2026-12-21'] },
+      pace: behindPace,
+      streak: { current: 5, longest: 8 },
+      isSunday: false,
+      now
+    });
+    expect(onFrozenDay).toEqual([]);
+  });
+
+  test('emits a single spaced_repetition summary notification when dueReviewCount > 0 and deduplicates', () => {
+    const sub = {
+      ...BASE_SUB,
+      types: JSON.stringify(['behind', 'streak', 'spaced_repetition'])
+    };
+    const result = buildNotifications({
+      subscription: sub,
+      user: { $id: 'user-1', role: 'learner' },
+      workspace: WORKSPACE,
+      pace: onTrackPace,
+      streak: { current: 3, longest: 3, todayMet: true },
+      isSunday: false,
+      now,
+      dueReviewCount: 4
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].type).toBe('spaced_repetition');
+    expect(result[0].dedupKey).toBe('spaced_repetition:ws-1');
+    expect(result[0].body).toContain('4 tasks');
+
+    const deduped = buildNotifications({
+      subscription: { ...sub, lastSent: applyLastSent('{}', result) },
+      user: { $id: 'user-1', role: 'learner' },
+      workspace: WORKSPACE,
+      pace: onTrackPace,
+      streak: { current: 3, longest: 3, todayMet: true },
+      isSunday: false,
+      now,
+      dueReviewCount: 4
+    });
+    expect(deduped).toEqual([]);
+
+    const zeroDue = buildNotifications({
+      subscription: sub,
+      user: { $id: 'user-1', role: 'learner' },
+      workspace: WORKSPACE,
+      pace: onTrackPace,
+      streak: { current: 3, longest: 3, todayMet: true },
+      isSunday: false,
+      now,
+      dueReviewCount: 0
+    });
+    expect(zeroDue).toEqual([]);
   });
 });

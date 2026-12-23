@@ -105,4 +105,49 @@ describe('computeStreak', () => {
   test('no days gives zero', () => {
     expect(computeStreak([])).toEqual({ current: 0, longest: 0 });
   });
+
+  test('rest and frozen days preserve streak without inflating it', () => {
+    expect(computeStreak(days('met', 'rest', 'frozen', 'met'))).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
+});
+
+describe('weekDayResults with rest, holiday, and frozen days', () => {
+  test('rest and frozen days do not inflate cumulative target and allow met bonus', () => {
+    // 2026-11-30 is Monday (1), 2026-12-01 Tue (2), 2026-12-02 Wed (3), 2026-12-03 Thu (4)
+    const result = weekDayResults({
+      weekStart: week,
+      today: '2026-12-03',
+      dailyTargetPercent: 20,
+      restWeekdays: [2], // Tuesday rest
+      frozenDates: ['2026-12-02'], // Wednesday frozen
+      entries: [
+        { weight: 2, firstDoneDate: '2026-11-30' }, // 20% on Mon
+        { weight: 8, firstDoneDate: null },
+      ],
+    });
+
+    // Mon: study day 1 -> target 20%, done 20% -> met
+    // Tue (rest): target stays 20%, done 20% -> met bonus!
+    // Wed (frozen): target stays 20%, done 20% -> met bonus!
+    // Thu: study day 2 -> target 40%, done 20% -> pending (today)
+    expect(result.map((d) => d.targetPercent)).toEqual([20, 20, 20, 40]);
+    expect(result.map((d) => d.outcome)).toEqual(['met', 'met', 'met', 'pending']);
+  });
+
+  test('holiday and frozen days yield rest/frozen when no target met instead of missed', () => {
+    const result = weekDayResults({
+      weekStart: week,
+      today: '2026-12-02',
+      dailyTargetPercent: 20,
+      holidayDates: ['2026-11-30'],
+      frozenDates: ['2026-12-01'],
+      entries: [{ weight: 10, firstDoneDate: null }],
+    });
+
+    expect(result.map((d) => d.outcome)).toEqual(['rest', 'frozen', 'pending']);
+    expect(result.map((d) => d.targetPercent)).toEqual([0, 0, 20]);
+  });
 });

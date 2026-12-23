@@ -9,8 +9,13 @@ export const en = {
   'common.topic': 'Topic',
 
   'nav.main': 'Main',
+  'nav.today': 'Today',
+  'nav.inbox': 'Inbox',
   'nav.plan': 'Plan',
+  'nav.planLessons': 'Plan & Lessons',
   'nav.tasks': 'Tasks',
+  'nav.milestones': 'Milestones',
+  'nav.progress': 'Progress',
   'nav.turtle': 'Turtle',
   'nav.dashboard': 'Dashboard',
 
@@ -170,6 +175,8 @@ export const en = {
   'streak.outcome.pending': 'In progress',
   'streak.outcome.skip': 'No plan',
   'streak.outcome.future': 'Upcoming',
+  'streak.outcome.rest': 'Rest day',
+  'streak.outcome.frozen': 'Streak frozen',
 
   'dashboard.daily': 'Completions this week',
   'dashboard.balance': 'Category balance',
@@ -682,7 +689,8 @@ export const en = {
   'quickAdd.newTopicPlaceholder': 'e.g. Tasks',
   'quickAdd.linesLabel': 'Tasks (one per line)',
   'quickAdd.linesPlaceholder': 'Read chapter 3\nSolve 20 problems #3\nReview notes #1',
-  'quickAdd.shortcutHint': 'Tip: Enter adds a new line. End a line with #1–#5 to set its weight. Cmd/Ctrl+Enter submits.',
+  'quickAdd.shortcutHint': 'Tip: Enter adds a new line. End a line with #1–#5 for weight or ~30m for duration. Cmd/Ctrl+Enter submits.',
+  'quickAdd.details': 'Details',
   'quickAdd.countBadgeOne': '1 task will be added',
   'quickAdd.countBadgeMany': '{n} tasks will be added',
   'quickAdd.keepOpen': 'Add and keep going',
@@ -762,7 +770,34 @@ export const en = {
   'notifications.type.learner_behind': 'Learner behind pace',
   'notifications.type.learner_behindHint': 'When a learner falls behind their weekly target.',
   'notifications.sendTest': 'Send test notification',
-  'notifications.testSent': 'Test notification sent.'
+  'notifications.testSent': 'Test notification sent.',
+
+  'v3.simpleMode': 'Simple Mode',
+  'v3.advancedMode': 'Advanced Mode',
+  'v3.lowEnergy': 'Low Energy Mode',
+  'v3.rescuePlan': 'Rescue Plan',
+  'v3.inbox': 'Inbox',
+  'v3.inboxEmpty': 'Inbox is empty. Capture tasks here quickly as they come to mind.',
+  'v3.undo': 'Undo',
+  'v3.offline': 'Offline',
+  'v3.syncing': 'Syncing…',
+  'v3.subtasks': 'Subtasks',
+  'v3.studyLinks': 'Study links',
+  'v3.bookmark': 'Where I left off',
+  'v3.bookmarkPlaceholder': 'e.g. Page 42, stopped at problem 3…',
+  'v3.difficultyEasy': 'Easy',
+  'v3.difficultyMedium': 'Medium',
+  'v3.difficultyHard': 'Hard',
+  'v3.strategyBalanced': 'Balanced',
+  'v3.strategyDeadline': 'Deadline first',
+  'v3.strategyFocus': 'Single-subject focus',
+  'v3.restDay': 'Rest day',
+  'v3.streakFreeze': 'Streak freeze',
+  'v3.exportIcs': 'Export calendar (.ics)',
+  'v3.exportMarkdown': 'Download weekly summary (Markdown)',
+  'v3.dueReviews': 'Due reviews',
+  'v3.dailyCapacity': 'Daily capacity',
+  'v3.commandPaletteHint': 'Press Ctrl+K for quick capture'
 } as const;
 
 export type MessageKey = keyof typeof en;

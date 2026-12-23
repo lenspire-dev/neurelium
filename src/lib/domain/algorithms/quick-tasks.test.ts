@@ -75,5 +75,23 @@ describe('parseQuickTaskLines', () => {
     const [first] = parseQuickTaskLines('Sadece başlık');
     expect(first).toEqual({ title: 'Sadece başlık' });
     expect(first !== undefined && 'weight' in first).toBe(false);
+    expect(first !== undefined && 'estimatedMinutes' in first).toBe(false);
+  });
+
+  test('extracts optional ~30m duration suffix alone or alongside #1..#5 in either order', () => {
+    const raw = [
+      'Türev test çöz ~30m',
+      '- Biyoloji özet #4 ~45m',
+      '1. Kimya denge ~20m #2',
+      'Geçersiz süre ~0m',
+      '~30m',
+    ].join('\n');
+
+    expect(parseQuickTaskLines(raw)).toEqual([
+      { title: 'Türev test çöz', estimatedMinutes: 30 },
+      { title: 'Biyoloji özet', weight: 4, estimatedMinutes: 45 },
+      { title: 'Kimya denge', weight: 2, estimatedMinutes: 20 },
+      { title: 'Geçersiz süre ~0m' },
+    ]);
   });
 });

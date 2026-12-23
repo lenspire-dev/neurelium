@@ -25,6 +25,22 @@ export interface Topic extends WorkspaceScoped, Timestamps {
   readonly name: string;
 }
 
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type DifficultyRating = 'easy' | 'medium' | 'hard';
+
+export interface TaskStep {
+  readonly id: string;
+  readonly title: string;
+  readonly done: boolean;
+  readonly order: number;
+}
+
+export interface StudyResource {
+  readonly id: string;
+  readonly title: string;
+  readonly url: string;
+}
+
 export interface Task extends WorkspaceScoped, Timestamps {
   readonly id: TaskId;
   readonly topicId: TopicId;
@@ -37,4 +53,14 @@ export interface Task extends WorkspaceScoped, Timestamps {
   readonly statusChangedAt: IsoDateTime | null;
   /** Calendar date the task was last marked done. */
   readonly doneDate: IsoDate | null;
+  readonly estimatedMinutes?: number | null;
+  readonly recurrenceRule?: string | null;
+  readonly srEnabled?: boolean;
+  readonly srStage?: number | null;
+  readonly srIntervalDays?: number | null;
+  readonly srDueDate?: IsoDate | null;
+  readonly difficulty?: DifficultyRating | null;
+  readonly contextBookmark?: string | null;
+  readonly subtasks?: readonly TaskStep[];
+  readonly studyLinks?: readonly StudyResource[];
 }

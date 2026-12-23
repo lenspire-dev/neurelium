@@ -3,7 +3,9 @@ export const NOTIFICATION_TYPES = [
   'streak',
   'week_close',
   'learner_activity',
-  'learner_behind'
+  'learner_behind',
+  'spaced_repetition',
+  'daily_checkin'
 ];
 
 const NOTIFICATION_TYPE_SET = new Set(NOTIFICATION_TYPES);
@@ -198,6 +200,25 @@ export function buildLearnerActivityNotification({
   };
 }
 
+function parseArrayField(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string' || value.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isRestOrFrozenDay(workspace, localDate, dayOfWeek) {
+  const restDays = parseArrayField(workspace?.restDays);
+  if (restDays.includes(dayOfWeek)) return true;
+  const frozenDates = parseArrayField(workspace?.frozenDates);
+  if (frozenDates.includes(localDate)) return true;
+  return false;
+}
+
 export function buildNotifications({
   subscription,
   user,
@@ -206,7 +227,8 @@ export function buildNotifications({
   streak,
   isSunday,
   now,
-  activityEvent = null
+  activityEvent = null,
+  dueReviewCount = 0
 }) {
   const local = getLocalParts(now, subscription?.timezone);
   const enabled = parseEnabledTypes(subscription?.types);
@@ -219,8 +241,12 @@ export function buildNotifications({
   const streakKey = workspaceKey('streak', workspace);
   const weekCloseKey = workspaceKey('week_close', workspace);
   const learnerBehindKey = workspaceKey('learner_behind', workspace);
+  const srKey = workspaceKey('spaced_repetition', workspace);
+
+  const restOrFrozen = isRestOrFrozenDay(workspace, local.date, local.dayOfWeek);
 
   const behindEligible =
+    !restOrFrozen &&
     enabled.has('behind') &&
     pace?.status === 'behind' &&
     !isSentOnDate(lastSent, behindKey, local.date);
@@ -231,6 +257,7 @@ export function buildNotifications({
       (pace?.status === 'behind' || streak.todayMet === false)
   );
   const streakEligible =
+    !restOrFrozen &&
     enabled.has('streak') &&
     streakAtRisk &&
     !isSentOnDate(lastSent, streakKey, local.date);
@@ -328,6 +355,26 @@ export function buildNotifications({
       title: `${wsName} · Learner behind pace`,
       body: detail,
       tag: learnerBehindKey,
+      url
+    });
+  }
+
+  if (
+    enabled.has('spaced_repetition') &&
+    Number.isFinite(dueReviewCount) &&
+    dueReviewCount > 0 &&
+    !isSentOnDate(lastSent, srKey, local.date)
+  ) {
+    const noun = dueReviewCount === 1 ? 'task' : 'tasks';
+    notifications.push({
+      type: 'spaced_repetition',
+      types: ['spaced_repetition'],
+      dedupKey: srKey,
+      dedupKeys: [srKey],
+      dedupValue: local.date,
+      title: `${wsName} · Review due`,
+      body: `You have ${dueReviewCount} ${noun} ready for spaced repetition review today.`,
+      tag: srKey,
       url
     });
   }

@@ -6,6 +6,9 @@ import {
   handleAction,
   isoDate,
   parseCategory,
+  sanitizeRecurrenceRule,
+  sanitizeStudyLinks,
+  sanitizeSubtasks,
   validateEmail,
   validateRedirectUrl,
   workspacePermissions
@@ -841,5 +844,227 @@ describe('new server actions', () => {
 
     expect(calls.adminUserDeleteSessions).toEqual([{ userId: 'owner-1' }]);
     expect(calls.adminUserDelete).toEqual([{ userId: 'owner-1' }]);
+  });
+});
+
+describe('V3 schema fields and sanitizers', () => {
+  test('sanitizeRecurrenceRule accepts valid rules and rejects invalid ones', () => {
+    expect(sanitizeRecurrenceRule(null)).toBeNull();
+    expect(sanitizeRecurrenceRule('daily')).toBe('daily');
+    expect(sanitizeRecurrenceRule('weekdays:1,3,5')).toBe('weekdays:1,3,5');
+    expect(sanitizeRecurrenceRule('times_per_week:4')).toBe('times_per_week:4');
+
+    expect(() => sanitizeRecurrenceRule('hourly')).toThrow(AppError);
+    expect(() => sanitizeRecurrenceRule('weekdays:7')).toThrow(AppError);
+    expect(() => sanitizeRecurrenceRule('times_per_week:8')).toThrow(AppError);
+    expect(() => sanitizeRecurrenceRule('times_per_week:0')).toThrow(AppError);
+  });
+
+  test('sanitizeStudyLinks allows http/https only and rejects javascript: URLs and > 10 items', () => {
+    const valid = sanitizeStudyLinks([
+      { id: 'l1', title: 'MDN', url: 'https://developer.mozilla.org/en-US/' },
+      { title: 'Local Docs', url: 'http://example.com/notes' }
+    ]);
+    expect(JSON.parse(valid)).toEqual([
+      { id: 'l1', title: 'MDN', url: 'https://developer.mozilla.org/en-US/' },
+      { title: 'Local Docs', url: 'http://example.com/notes' }
+    ]);
+
+    expect(() =>
+      sanitizeStudyLinks([{ title: 'XSS', url: 'javascript:alert(1)' }])
+    ).toThrow(/http or https/);
+    expect(() =>
+      sanitizeStudyLinks([{ title: 'Data', url: 'data:text/html,<script>alert(1)</script>' }])
+    ).toThrow(/http or https/);
+
+    const tooMany = Array.from({ length: 11 }, (_, i) => ({
+      title: `Link ${i}`,
+      url: `https://example.com/${i}`
+    }));
+    expect(() => sanitizeStudyLinks(tooMany)).toThrow(/cannot exceed 10/);
+  });
+
+  test('sanitizeSubtasks enforces max 30 items and <= 8192 bytes', () => {
+    const valid = sanitizeSubtasks(
+      JSON.stringify([{ id: 's1', title: 'Step 1', done: false, order: 0 }])
+    );
+    expect(JSON.parse(valid)).toEqual([{ id: 's1', title: 'Step 1', done: false, order: 0 }]);
+
+    const tooMany = Array.from({ length: 31 }, (_, i) => ({
+      id: `s-${i}`,
+      title: `Step ${i}`,
+      done: false
+    }));
+    expect(() => sanitizeSubtasks(tooMany)).toThrow(/cannot exceed 30/);
+
+    // 30 items each with 256-char title + 64-char id easily exceeds 8192 bytes
+    const oversized = Array.from({ length: 30 }, (_, i) => ({
+      id: `id-${String(i).padStart(50, '0')}`,
+      title: 'x'.repeat(250),
+      done: false
+    }));
+    expect(() => sanitizeSubtasks(oversized)).toThrow(/8192 bytes/);
+  });
+
+  test('createRow accepts V3 fields on tasks, weekly_pool_entries, activity_logs, and milestones', async () => {
+    const { context, calls } = createContext({ userId: 'owner-1' });
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'tasks',
+      rowId: 'task-v3',
+      data: {
+        workspaceId: 'ws-1',
+        topicId: 'top-1',
+        title: 'Review Integrals',
+        taskWeight: 3,
+        estimatedMinutes: 45,
+        recurrenceRule: 'weekdays:1,3,5',
+        srEnabled: true,
+        srStage: 1,
+        srIntervalDays: 3,
+        srDueDate: '2026-12-24',
+        difficulty: 'medium',
+        contextBookmark: 'Page 42, Q3',
+        subtasks: [{ id: 's1', title: 'Read notes', done: true }],
+        studyLinks: [{ title: 'Lecture', url: 'https://example.com/lecture' }]
+      }
+    });
+    expect(calls.createRow[0].data.estimatedMinutes).toBe(45);
+    expect(calls.createRow[0].data.recurrenceRule).toBe('weekdays:1,3,5');
+    expect(calls.createRow[0].data.srEnabled).toBe(true);
+    expect(calls.createRow[0].data.difficulty).toBe('medium');
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'weekly_pool_entries',
+      rowId: 'entry-v3',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        weekStart: '2026-12-21',
+        plannedDate: '2026-12-23',
+        kind: 'habit'
+      }
+    });
+    expect(calls.createRow[1].data.plannedDate).toBe('2026-12-23');
+    expect(calls.createRow[1].data.kind).toBe('habit');
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'activity_logs',
+      rowId: 'log-v3',
+      data: {
+        workspaceId: 'ws-1',
+        taskId: 'task-1',
+        completedDate: '2026-12-23',
+        durationMinutes: 30,
+        difficultyRating: 'hard',
+        sessionKind: 'review',
+        bookmarkSnapshot: 'Page 44'
+      }
+    });
+    expect(calls.createRow[2].data.difficultyRating).toBe('hard');
+    expect(calls.createRow[2].data.sessionKind).toBe('review');
+    expect(calls.createRow[2].data.bookmarkSnapshot).toBe('Page 44');
+
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'milestones',
+      rowId: 'ms-v3',
+      data: {
+        workspaceId: 'ws-1',
+        title: 'Finals',
+        scopeKind: 'category',
+        scopeId: 'cat-1',
+        targetPercentage: 85,
+        dueDate: '2027-01-15',
+        startDate: '2026-12-01',
+        status: 'active'
+      }
+    });
+    expect(calls.createRow[3].data.startDate).toBe('2026-12-01');
+    expect(calls.createRow[3].data.status).toBe('active');
+  });
+
+  test('updateWorkspace and recordTaskProgress support V3 optional fields', async () => {
+    const { context, calls } = createContext({ userId: 'owner-1' });
+
+    await handleAction(context, {
+      action: 'updateWorkspace',
+      workspaceId: 'ws-1',
+      data: {
+        dailyCapacityWeekday: 120,
+        dailyCapacityWeekend: 240,
+        restDays: [0],
+        holidayDates: ['2026-01-01'],
+        frozenDates: ['2026-12-22'],
+        streakFreezesRemaining: 2,
+        inboxTopicId: 'top-1',
+        simpleMode: true
+      }
+    });
+    expect(calls.updateRow[0].data.dailyCapacityWeekday).toBe(120);
+    expect(calls.updateRow[0].data.restDays).toBe('[0]');
+    expect(calls.updateRow[0].data.simpleMode).toBe(true);
+
+    await handleAction(context, {
+      action: 'recordTaskProgress',
+      workspaceId: 'ws-1',
+      taskId: 'task-1',
+      status: 'done',
+      doneDate: '2026-12-23',
+      srStage: 2,
+      srIntervalDays: 7,
+      srDueDate: '2026-12-30',
+      difficulty: 'easy',
+      contextBookmark: 'Done chapter 2',
+      subtasks: [{ id: 's1', title: 'Part A', done: true }]
+    });
+    expect(calls.updateRow[1].data.srStage).toBe(2);
+    expect(calls.updateRow[1].data.srIntervalDays).toBe(7);
+    expect(calls.updateRow[1].data.srDueDate).toBe('2026-12-30');
+    expect(calls.updateRow[1].data.difficulty).toBe('easy');
+    expect(calls.updateRow[1].data.contextBookmark).toBe('Done chapter 2');
+    expect(calls.updateRow[1].data.subtasks).toBe('[{"id":"s1","title":"Part A","done":true}]');
+  });
+
+  test('assertMilestoneCapacity ignores achieved and archived milestones', async () => {
+    // Free plan allows 2 active milestones per workspace
+    const { context, calls } = createContext({
+      userId: 'free-1',
+      workspace: { $id: 'ws-1', name: 'Free WS', ownerId: 'free-1' },
+      memberships: [{ $id: 'mem-free', userId: 'free-1', roles: ['owner'], confirm: true }],
+      rowsByTable: {
+        tasks: [],
+        categories: [{ $id: 'cat-1', workspaceId: 'ws-1', name: 'Cat 1' }],
+        topics: [],
+        weekly_pool_entries: [],
+        activity_logs: [],
+        activity_events: [],
+        milestones: [
+          { $id: 'ms-1', workspaceId: 'ws-1', dueDate: '2099-12-31', status: 'active' },
+          { $id: 'ms-2', workspaceId: 'ws-1', dueDate: '2099-12-31', status: 'achieved' },
+          { $id: 'ms-3', workspaceId: 'ws-1', dueDate: '2099-12-31', status: 'archived' }
+        ]
+      }
+    });
+
+    // Only 1 active milestone -> creating a 2nd should succeed
+    await handleAction(context, {
+      action: 'createRow',
+      tableId: 'milestones',
+      rowId: 'ms-new',
+      data: {
+        workspaceId: 'ws-1',
+        title: 'Second Active',
+        scopeKind: 'category',
+        scopeId: 'cat-1',
+        targetPercentage: 80,
+        dueDate: '2099-12-31',
+        status: 'active'
+      }
+    });
+    expect(calls.createRow).toHaveLength(1);
   });
 });

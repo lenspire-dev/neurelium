@@ -2,11 +2,14 @@ import { calculateMilestoneProgress } from '../../domain/algorithms/milestone-pr
 import { recommendStudyTasks } from '../../domain/algorithms/recommendation';
 import { addDays, endOfWeek } from '../../domain/algorithms/week';
 import type {
+  Milestone,
   MilestoneProgress,
+  RecommendationOptions,
   RecommendationResult,
 } from '../../domain/models/analytics';
 import type { IsoDate, WeekStart } from '../../domain/models/common';
 import type { MilestoneId, WorkspaceId } from '../../domain/models/identifiers';
+import type { WorkspaceWeekStart } from '../../domain/models/workspace';
 import type { ActivityLogRepository } from '../../domain/ports/activity-log-repository';
 import type { CategoryRepository } from '../../domain/ports/category-repository';
 import type { MilestoneRepository } from '../../domain/ports/milestone-repository';
@@ -29,13 +32,16 @@ export interface GetStudyRecommendationInput {
   readonly weekStart: WeekStart;
   readonly today: IsoDate;
   readonly limit?: number;
+  readonly milestones?: readonly Milestone[];
+  readonly options?: RecommendationOptions;
+  readonly weekStartsOn?: WorkspaceWeekStart;
 }
 
 export async function getStudyRecommendation(
   deps: RecommendationDependencies,
   input: GetStudyRecommendationInput
 ): Promise<RecommendationResult> {
-  const weekStart = requireWeekStart(input.weekStart, 'Week start');
+  const weekStart = requireWeekStart(input.weekStart, 'Week start', input.weekStartsOn);
   const today = requireIsoDate(input.today, 'Today');
 
   const recencyStart = addDays(today, -6);
@@ -62,6 +68,8 @@ export async function getStudyRecommendation(
       topics,
       categories,
       activityLogs,
+      ...(input.milestones !== undefined ? { milestones: input.milestones } : {}),
+      ...(input.options !== undefined ? { options: input.options } : {}),
     },
     input.limit
   );
